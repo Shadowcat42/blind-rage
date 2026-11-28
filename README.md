@@ -8,7 +8,7 @@ This is an independent, experimental mod. **You need the PC recompilation and yo
 
 - **Controller is the primary way to play.** Xbox and PlayStation button names follow the recomp's own button-icon setting.
 - **Keyboard and mouse support is still in progress.** Prompts name your bound keys, and most of the game can be played that way, but some prompts still need work. Some actions also don't respond to the keyboard (for example lock-on target switching; see [known issues](#known-issues)).
-- Episodes 1 to 7 have been played with the mod. Later episodes haven't been tested yet, so expect gaps.
+- Episodes 1 to 12 have been played with the mod. Later episodes haven't been tested yet, so expect gaps.
 
 ## Compatibility
 

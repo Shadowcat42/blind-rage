@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Counter and special attack prompts say the button first ("Triangle counter."), so you hear which button sooner when counters mix triangle and circle.
 - The melee beacon goes quiet during counters and special attacks.
@@ -13,6 +13,8 @@
 - Episode 12 tutorial: two pausing boxes explain its shooting section, where you can only aim and mark targets while rapid firing, and firing again before your homing shots clears the marks.
 - The walking beacon no longer turns you around on Episode 12's opening walk. It now prefers the triggers that move the walk on over ones that only react when you go back, so it leads straight on.
 - F5 dumps taken during rail shooting now include the gameplay state; they used to say no player controller had been seen.
+
+Episodes 1 to 12 have been played with the mod.
 
 ## 0.3.0
 
