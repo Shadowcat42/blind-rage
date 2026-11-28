@@ -54,6 +54,15 @@ Shown when Episode 8's chase starts (`BC-S070`, a shooting section whose control
 
 Evidence: the missing lock-on, the cursor moving Asura sideways, fire skimming the ground and increasing with Burst, and the attack prompt are from the game's scripts and level data; square rapid fire and Burst with R2 ending the chase are from play. Dodging with cross was confirmed in play, in this chase as well as Episode 1's rail shooting.
 
+## Episode 12 shooting
+
+Shown when Episode 12's first shooting section starts (`BC-S130`, `BCPlayerController_HeavyShoot` with the game's lock-on on). The game's own prompts follow: "Rapid Fire" at the start, "Lock-On Fire" after the first lock. Everything else works as in Episode 1, so only the difference is covered. No box plays a demonstration.
+
+1. Asura is very, very angry. Beyond words, in fact. Here's a twist on the rail shooter. This time, there's no reticle until you start shooting. Only while you rapid fire can you aim with the left stick, mark targets, and hear the aiming beacon.
+2. Do note, though, if you let go of square and start firing again without firing your locked on shots first, your existing marks are cleared.
+
+Evidence: `BCPlayerController_HeavyShoot.CanSearchLockonShot` searches for targets only during the held-fire attack (attack type 24). Releasing fire leaves marks alone: `UpdateLockOnShot` drops a mark only when its target dies, is disabled or leaves the camera's view. Fire is action 2 ("Shot"), read every frame by `BCPlayerInput.InputCheckTick`; when it is down and no fire attack is running, `StartAimShotChargeWait` runs, which in this controller calls `ResetLockOnShotTarget` and clears every mark. Lock-on fire (`StartSwing`) only needs marks, not held fire. No reticle while fire is not held was confirmed in play.
+
 ## Fight tips
 
 Separate from the tutorials and switched by their own setting (`mod_tips`). A tip covers only what a blind player can't work out alone, and leaves the rest, such as which attacks work, to discover. Each belongs to one episode's map and one enemy, and is shown when that enemy appears there during melee, so the same enemy elsewhere brings no tip.

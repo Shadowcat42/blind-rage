@@ -96,6 +96,21 @@ inline std::vector<TutorialBox> chase_tutorial(const TutorialLabels &labels) {
         box.text = tutorial_fill(box.text, labels);
     return boxes;
 }
+// Episode 12's shooting section (BC-S130, BCPlayerController_HeavyShoot): the
+// game searches for lock-on targets only while fire is held, and a new press of
+// fire clears marks not yet fired (StartAimShotChargeWait).
+inline std::vector<TutorialBox> held_fire_tutorial(const TutorialLabels &labels) {
+    std::vector<TutorialBox> boxes{
+        {"Asura is very, very angry. Beyond words, in fact. Here's a twist on the rail "
+         "shooter. This time, there's no reticle until you start shooting. Only while you "
+         "rapid fire can you aim with the left stick, mark targets, and hear the aiming "
+         "beacon."},
+        {"Do note, though, if you let go of {square} and start firing again without firing "
+         "your locked on shots first, your existing marks are cleared."}};
+    for (auto &box : boxes)
+        box.text = tutorial_fill(box.text, labels);
+    return boxes;
+}
 // Episode 2's first melee section: a short introduction, since Episode 3 has
 // the game's full melee tutorial.
 inline std::vector<TutorialBox> melee_tutorial(const TutorialLabels &labels) {

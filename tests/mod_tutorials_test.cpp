@@ -49,6 +49,18 @@ int main() {
               "Episode 8 chase boxes with the warning demonstrated after the second");
         for (const auto &box : chase)
             check(!contains(box.text, "{"), "every chase name is filled in");
+        auto held = held_fire_tutorial({});
+        check(held.size() == 2 && held[0].text.starts_with("Asura is very, very angry.") &&
+                  contains(held[0].text, "Only while you rapid fire can you aim") &&
+                  contains(held[1].text, "let go of square and start firing again") &&
+                  held[1].text.ends_with("your existing marks are cleared."),
+              "Episode 12 held-fire boxes with the agreed wording");
+        TutorialLabels xbox;
+        xbox.square = "X";
+        for (const auto &box : held_fire_tutorial(xbox))
+            check(!contains(box.text, "{") && box.after == TutorialSound::none &&
+                      !contains(box.text, "square"),
+                  "held-fire boxes use the player's button names and play no demo");
         auto melee = melee_tutorial({});
         check(melee.size() == 4 && melee[0].text.starts_with("At last, you get to punching!") &&
                   contains(melee[0].text, "Press circle to attack") &&

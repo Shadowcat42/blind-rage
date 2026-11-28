@@ -326,7 +326,8 @@ static DWORD WINAPI run(void *) {
         // Fight tips: a short box when an enemy whose fight isn't obvious appears.
         bool modTips = setting(L"mod_tips", 1);
         gameHooks.mod_tips(modTips);
-        uint64_t tutorialLevel = 0, chaseLevel = 0, meleeLevel = 0, beaconDemo = 0;
+        uint64_t tutorialLevel = 0, chaseLevel = 0, heldFireLevel = 0, meleeLevel = 0,
+                 beaconDemo = 0;
         // Lookups from the first tutorial, reused: script classes and the SE_UI cues
         // stay loaded for the whole session.
         std::optional<GameplayHooks::TutorialRun> tutorialBase;
@@ -1477,12 +1478,17 @@ static DWORD WINAPI run(void *) {
                                                chase = !event.tutorial_melee &&
                                                        level == "BC-S070" &&
                                                        event.tutorial_no_lock && key != chaseLevel,
+                                               // Episode 12's shooting, where aiming
+                                        // needs fire held.
+                                        held_fire = !event.tutorial_melee && level == "BC-S130" &&
+                                                    !event.tutorial_no_lock && key != heldFireLevel,
                                                melee = event.tutorial_melee && level == "BC-S010" &&
                                                        key != meleeLevel;
-                                    if (episode1 || chase || melee) {
-                                        (episode1 ? tutorialLevel
-                                         : chase  ? chaseLevel
-                                                  : meleeLevel) = key;
+                                    if (episode1 || chase || held_fire || melee) {
+                                        (episode1    ? tutorialLevel
+                                         : chase     ? chaseLevel
+                                         : held_fire ? heldFireLevel
+                                                     : meleeLevel) = key;
                                         auto run = tutorial_run(memory);
                                         run.boxes = qte_note();
                                         if (run.valid())
@@ -1505,14 +1511,16 @@ static DWORD WINAPI run(void *) {
                                             labels.dpad_up = up;
                                         if (!left.empty() && !right.empty())
                                             labels.dpad_left_right = left + " or " + right;
-                                        run.boxes = episode1 ? rail_shooting_tutorial(labels)
-                                                    : chase  ? chase_tutorial(labels)
-                                                             : melee_tutorial(labels);
+                                        run.boxes = episode1    ? rail_shooting_tutorial(labels)
+                                                    : chase     ? chase_tutorial(labels)
+                                                    : held_fire ? held_fire_tutorial(labels)
+                                                                : melee_tutorial(labels);
                                         if (run.valid()) {
                                             gameHooks.start_tutorial(std::move(run));
-                                            write(episode1 ? "MOD_TUTORIAL rail shooting started"
-                                                  : chase  ? "MOD_TUTORIAL chase started"
-                                                           : "MOD_TUTORIAL melee started");
+                                            write(episode1    ? "MOD_TUTORIAL rail shooting started"
+                                                  : chase     ? "MOD_TUTORIAL chase started"
+                                                  : held_fire ? "MOD_TUTORIAL held fire started"
+                                                              : "MOD_TUTORIAL melee started");
                                         } else
                                             write("MOD_TUTORIAL unavailable: lookup incomplete");
                                     }
