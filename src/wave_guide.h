@@ -8,10 +8,12 @@
 //   the wider gap to the next blade, louder as it nears;
 // - a wide horizontal wave (extra side hit areas, AddColNum > 0) brings a short
 //   rising sweep that ends when to jump.
-// Both start during the enemy's wind-up, before the wave exists: the attack
+// Both are known during the enemy's wind-up, before the wave exists: the attack
 // animation's own shot notify (BCAnimNotify_ShotArcheType) says when it fires
 // and which projectile (Augus: 0.73 s into the fan swing, 0.75 s into the wide
-// one). See docs/MELEE_AIM.md.
+// one). A fan wind-up has no gaps to judge yet, so it brings a centred double
+// beep instead of the buzz; a wide one schedules the sweep. Deus (Episode 16)
+// fires fans of three at 1500 units/s. See docs/MELEE_AIM.md.
 #include "fire_warning.h"
 #include <algorithm>
 #include <cstdio>
@@ -31,6 +33,9 @@ struct WaveSample {
     // cylinder's; for a wide wave, half its whole width.
     float offset_x{}, offset_y{}, radius = 50.f;
     float yaw = NAN; // the actor's facing in degrees, for the log
+    // The projectile's own world velocity (Actor.Velocity), which BCProj_Ogs.Init
+    // sets once. NAN when unreadable: the guide then estimates it from movement.
+    float vx = NAN, vy = NAN;
 };
 // A shot an enemy's playing animation has yet to fire.
 struct Shot {
@@ -85,6 +90,8 @@ class WaveGuide {
         last_out_ = {};
         cued_.clear();
         logged_.clear();
+        velocity_logged_.clear();
+        beeped_.clear();
     }
     // Diagnostic lines (each wave's first predicted path), taken by the caller.
     std::vector<std::string> log;
@@ -112,12 +119,30 @@ class WaveGuide {
         for (const auto &w : waves) {
             seen[w.id] = w;
             auto it = last_.find(w.id);
-            if (dt <= 0 || it == last_.end())
+            const bool previous = dt > 0 && it != last_.end();
+            // Movement since the last update, for the log and when the game's own
+            // velocity can't be read. In Episode 16 these estimates came out far too
+            // fast and kept dropping to nothing, so the game's velocity comes first.
+            float ex = previous ? (w.x - it->second.x) / dt : NAN,
+                  ey = previous ? (w.y - it->second.y) / dt : NAN;
+            const bool game = std::isfinite(w.vx) && std::isfinite(w.vy);
+            if (!game && !previous)
                 continue;
             // World velocity: waves move straight; the player's own movement must
             // not bend the prediction.
-            float vx = (w.x - it->second.x) / dt, vy = (w.y - it->second.y) / dt;
+            float vx = game ? w.vx : ex, vy = game ? w.vy : ey;
             float speed = std::hypot(vx, vy);
+            if (velocity_logged_[w.id] < 3) {
+                ++velocity_logged_[w.id];
+                if (velocity_logged_.size() > 64)
+                    velocity_logged_.erase(velocity_logged_.begin());
+                char line[160];
+                std::snprintf(
+                    line, sizeof line, "WAVE_VELOCITY id=%x game=%d,%d estimate=%d,%d dt=%dms",
+                    w.id, game ? int(w.vx) : 99999, game ? int(w.vy) : 99999,
+                    previous ? int(ex) : 99999, previous ? int(ey) : 99999, int(dt * 1000.f));
+                log.push_back(line);
+            }
             if (!std::isfinite(speed) || speed < kMinSpeed)
                 continue;
             float cx = w.x + w.offset_x, cy = w.y + w.offset_y;
@@ -189,6 +214,23 @@ class WaveGuide {
                     coming = &w;
                 }
             }
+        // A fan wind-up: no blades yet, so no gaps and no side to name. A centred
+        // double beep, once per swing, says one is coming; the buzz waits for
+        // the blades.
+        if (coming) {
+            auto known = std::find_if(beeped_.begin(), beeped_.end(),
+                                      [&](const auto &b) { return b.first == coming->id; });
+            if (known == beeped_.end()) {
+                beeped_.push_back({coming->id, now});
+                if (beeped_.size() > 16)
+                    beeped_.erase(beeped_.begin());
+                known = beeped_.end() - 1;
+            }
+            out.step.beep_at = known->second;
+        }
+        // Blades out moments after the swing began: let the beep finish.
+        if (!out.step.beep_at && !beeped_.empty() && now - beeped_.back().second < 250)
+            out.step.beep_at = beeped_.back().second;
         last_.clear();
         for (const auto &[id, w] : seen)
             last_[id] = {w.x, w.y};
@@ -230,16 +272,6 @@ class WaveGuide {
         for (const auto &b : blades)
             if (std::abs(b.side) < b.reach && (!hit || b.time < hit->time))
                 hit = &b;
-        if (!hit && coming) {
-            // Blades not out yet: the middle one will be aimed at the player and the
-            // gaps either side are equal, so either way across its path works. The
-            // buzz says right; once the blades exist, the gaps decide.
-            out.step.active = true;
-            out.step.urgency = std::clamp(1.f - comingTime / kWarnSeconds, 0.f, 1.f);
-            out.step.pan = 1.f;
-            last_out_ = out;
-            return out;
-        }
         if (!hit) {
             last_out_ = out;
             return out;
@@ -280,6 +312,8 @@ class WaveGuide {
     WaveCues last_out_;
     std::vector<uint32_t> cued_; // waves that had (or shared) a sweep
     std::vector<uint32_t> logged_;
+    std::map<uint32_t, int> velocity_logged_;           // WAVE_VELOCITY lines written per wave
+    std::vector<std::pair<uint32_t, uint64_t>> beeped_; // wind-up id, when its beep began
 };
 // A quick rising sweep, 500 to 1000 Hz over 150 ms, ending at the jump moment.
 class JumpSynth {

@@ -45,14 +45,14 @@ int main() {
               "back on the category list leaves closing to the caller");
         menu.move(1);
         menu.enter();
-        check(menu.current() == "Subtitles, off. 1 of 8. Reads subtitles.",
+        check(menu.current() == "Subtitles, off. 1 of 9. Reads subtitles and the end credits.",
               "each category numbers its own settings");
         auto on = menu.adjust(1);
         check(on && on->value == "1" && on->speech == "on", "a toggle switches");
         menu.move(-1);
         check(
             menu.current() ==
-                "Low health at, 25 percent. 8 of 8. The health percentage that counts as low health in gauge alerts.",
+                "Low health at, 25 percent. 9 of 9. The health percentage that counts as low health in gauge alerts.",
             "an unreadable value falls back to the default");
         check(menu.adjust(-1)->speech == "20 percent", "left lowers a number");
         menu.back();
@@ -80,7 +80,7 @@ int main() {
                 keys.insert(item.key);
                 ++count;
             }
-        check(count == 27 && keys.size() == 27, "every setting appears exactly once");
+        check(count == 28 && keys.size() == 28, "every setting appears exactly once");
         for (const auto &category : gameplay_settings())
             for (const auto &item : category.items)
                 check(!item.description.empty(), "every setting has a description");

@@ -72,7 +72,7 @@ Shortcuts are only registered while the game window has focus, so they never aff
 ## What it reads
 
 - **Menus:** the title screen, options and settings rows, episode select, records, results, collections (achievements, art, illustrations, interludes and movies), and confirmations. It reads selections, values, descriptions and unlock requirements, and Control Settings including the Custom key editor.
-- **Subtitles and tutorials**, with button names for your current controller or key bindings. Interlude illustration passages are read too.
+- **Subtitles and tutorials**, with button names for your current controller or key bindings. Interlude illustration passages and the end credits are read too.
 - **Quick-time events:** presses, mashes, holds, stick directions, rotations, finishers and counters. Synchronic (timed) prompts get a four-beep count-in whose high fourth beep marks the moment to press.
 - **Status:** Health and Burst on request, low-health warnings, "Burst ready" and the Unlimited gauge once an episode allows it.
 - **Rail shooting and melee rapid fire:** a beacon on the selected target cluster. Stereo position means left/right, pitch means up/down, and pulses speed up as your aim closes in. You still aim and fire; holding L1 steers the cursor. Boosted mode also widens the game's own lock-on cone (rail shooting) or homing angle (melee rapid fire). See [shooting modes](docs/SHOOTING_BEACONS.md) and [melee aiming](docs/MELEE_AIM.md).
@@ -93,6 +93,7 @@ Press **Ctrl+O**, or click both sticks on a controller, to open the spoken setti
 | `qte_interrupt` | 1 | Urgent quick-time prompts may interrupt the screen reader |
 | `qte_wording` | verbose | `quick` shortens QTE prompts ("LS right RS left", "Mash L2 R2"); `verbose` spells them out |
 | `qte_freeze` | 0 | Pauses the game for this many milliseconds (up to 300) when a new button or stick QTE appears, so its announcement gets a head start; presses during the freeze don't count; 0 is off |
+| `lock_names` | 1 | Says the enemy's name when L1 lock-on picks a new target: the first lock, a right-stick switch, or the game's own re-lock after a kill; also names enemies when you switch targets in melee rapid fire; unrecognized enemies are "Enemy" |
 | `status_warnings`, `low_health_percent` | 1, 25 | Gauge alerts (low health, Burst ready and other gauge changes) and the low-health threshold |
 | `shooting_mode` | beacons | `off`, `beacons` or `boosted` |
 | `boost_point_blank`, `boost_max_range` | 2, 3 | Boosted lock-on cone up close and far away, as multiples of the game's own limits; only with `boosted` |

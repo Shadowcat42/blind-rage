@@ -14,6 +14,7 @@
 // (PlayCounterGrab -> DoSpecialMove(21)) or a special attack (StartFinishAttack
 // -> PlayAttack(BCATT_FINISHATTACK, 26), whose InitFinishAttack does
 // DoSpecialMove(50)). BCPawn.SpecialMove is non-zero during any special move.
+#include "lock_names.h"
 #include "walk_beacon.h"
 namespace a11y {
 // Offsets resolved by name at runtime (0 when absent).
@@ -34,6 +35,7 @@ struct MeleeSnapshot {
     bool busy{};   // In a counter, special attack or other special move.
     uint8_t special_move{}, attack_type{};
     float bearing{}, distance{};
+    std::string_view target_name; // Spoken name while locked (lock_names.h).
 };
 // The game's auto-targeting radius (BCPlayerParam.LockOnDistance); also used as
 // "in reach" while locked on, where the game keeps the target at any distance.

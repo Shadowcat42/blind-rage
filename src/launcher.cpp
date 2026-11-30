@@ -259,6 +259,8 @@ int wmain(int argc, wchar_t **argv) {
                                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                (LPCWSTR)load, &owner);
             auto target = remote_module(pid, module_path(owner).filename().c_str());
+            if (!target.listed)
+                throw std::runtime_error("Could not list the game's loaded modules");
             if (!target.base)
                 throw std::runtime_error("Target Windows loader unavailable");
             auto path = dll.wstring();
@@ -269,11 +271,18 @@ int wmain(int argc, wchar_t **argv) {
             if (!remote || !WriteProcessMemory(process, remote, path.c_str(), size, &written) ||
                 written != size)
                 throw std::runtime_error("Cannot pass DLL path to game");
-            remote_call(process, target.base + uintptr_t(load) - uintptr_t(owner), remote);
+            // The thread's exit code is the low 32 bits of LoadLibraryW's result, so 0
+            // usually means the load failed (a 4 GB-aligned base would also read 0,
+            // which is why the module list stays the deciding check).
+            auto loaded =
+                remote_call(process, target.base + uintptr_t(load) - uintptr_t(owner), remote);
             VirtualFreeEx(process, remote, 0, MEM_RELEASE);
             mod = remote_module(pid, L"asura_accessibility.dll");
             if (!mod.base)
-                throw std::runtime_error("DLL failed to load");
+                throw std::runtime_error(
+                    !mod.listed ? "Could not list the game's loaded modules"
+                    : loaded    ? "Accessibility DLL loaded but could not be found in the game"
+                                : "DLL failed to load");
         }
         HMODULE local = LoadLibraryExW(dll.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
         if (!local)

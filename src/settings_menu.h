@@ -32,7 +32,8 @@ inline std::vector<SettingCategory> gameplay_settings() {
     return {
         {"Speech",
          {
-             {"subtitles", "Subtitles", onOff, 0, 0, 1, "", "1", "Reads subtitles."},
+             {"subtitles", "Subtitles", onOff, 0, 0, 1, "", "1",
+              "Reads subtitles and the end credits."},
              {"tutorials", "Game tutorials", onOff, 0, 0, 1, "", "1",
               "Reads the game's own tutorial boxes."},
              {"interrupt", "Game text interrupts speech", onOff, 0, 0, 1, "", "0",
@@ -49,6 +50,8 @@ inline std::vector<SettingCategory> gameplay_settings() {
               "",
               "verbose",
               "Quick says prompts briefly, like LS right RS left; verbose spells them out."},
+             {"lock_names", "Lock-on target names", onOff, 0, 0, 1, "", "1",
+              "Says the enemy's name when L1 lock-on picks a new target, such as when you switch with the right stick, and when you switch targets in melee rapid fire."},
              {"status_warnings", "Gauge alerts", onOff, 0, 0, 1, "", "1",
               "Announces low health, when Burst is ready, and other changes to your gauges."},
              {"low_health_percent",

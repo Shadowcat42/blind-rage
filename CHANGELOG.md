@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- End credits are read as they scroll, one line at a time, with names in the same row joined together. Logos are skipped. They follow the subtitles setting.
+- Starting the game no longer sometimes fails with "Target Windows loader unavailable" or "DLL failed to load". The launcher now retries when Windows can't list the game's files while it is still starting up.
+- Episode records read each stat's rank again ("Battle points: 13251. Rank S."); only the overall rank was being read.
+- Lock-on target names (`lock_names`, also in the settings menu): when L1 lock-on picks a new target, by locking on, switching with the right stick or the game moving on after a kill, the enemy's name is spoken. Names come from the game's gallery; enemies not yet recognized are called "Enemy". The same setting names enemies when you switch targets in melee rapid fire. On by default.
+- The sword-wave dodge buzz reads each wave's speed and direction from the game instead of estimating them from movement, which came out badly wrong in a later fight and could leave the buzz stuck on one side regardless of where you moved.
+- While an enemy winds up a fan of sword waves, a quick centred double beep now says one is coming, instead of the buzz guessing a side. The buzz starts once the blades are out and one would hit you, pointing toward the open gap.
+
 ## 0.4.0
 
 - Counter and special attack prompts say the button first ("Triangle counter."), so you hear which button sooner when counters mix triangle and circle.

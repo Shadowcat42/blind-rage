@@ -65,6 +65,47 @@ int main() {
         for (int i = 4000; i < 4800; ++i)
             stale = std::max(stale, std::abs(out[i * 2 + 1]));
         check(stale < right, "a stale cue fades out");
+
+        // The wind-up double beep: two 70 ms beeps 60 ms apart, centred.
+        FireSynth beeper;
+        FireCue beep;
+        beep.beep_at = 20000;
+        std::vector<float> wave(2 * 14400);
+        // 50 ms before the beep, rendered in 10 ms blocks timed as they'd play.
+        for (unsigned block = 0; block < 30; ++block)
+            beeper.render(beep, .3f, wave.data() + block * 960, 480, 19950 + block * 10);
+        auto peak = [&](double from, double to, int channel) {
+            float p = 0;
+            for (auto i = size_t((from + .05) * 48000); i < size_t((to + .05) * 48000); ++i)
+                p = std::max(p, std::abs(wave[i * 2 + channel]));
+            return p;
+        };
+        check(peak(-.05, -.001, 0) == 0, "silent before the beep");
+        check(peak(.01, .06, 0) > .05f && peak(.14, .19, 0) > .05f, "two beeps");
+        check(peak(.075, .125, 0) == 0 && peak(.205, .24, 0) == 0, "a gap between, then silence");
+        check(std::abs(peak(.01, .06, 0) - peak(.01, .06, 1)) < 1e-6f, "the beeps are centred");
+        check(FireSynth::beep_envelope(.035) == 1.f && FireSynth::beep_envelope(.1) == 0.f &&
+                  FireSynth::beep_envelope(.165) == 1.f && FireSynth::beep_envelope(.25) == 0.f,
+              "beep timing");
+        // Two octaves above the buzz's top, with the buzz's full-urgency power.
+        auto power = [](const float *samples, size_t from, size_t to) {
+            double e = 0;
+            for (size_t i = from; i < to; ++i)
+                e += double(samples[i * 2]) * samples[i * 2] +
+                     double(samples[i * 2 + 1]) * samples[i * 2 + 1];
+            return e / double(to - from);
+        };
+        size_t beepFrom = size_t(.06 * 48000), beepTo = size_t(.11 * 48000); // 10-60 ms in
+        unsigned crossings = 0;
+        for (size_t i = beepFrom + 1; i < beepTo; ++i)
+            crossings += (wave[(i - 1) * 2] < 0) != (wave[i * 2] < 0);
+        check(crossings > 80 && crossings < 130, "the beep is pitched around 1040 Hz");
+        FireSynth buzz;
+        std::vector<float> full(2 * 9600);
+        FireCue loud{true, 1.f, 1.f, 30000};
+        buzz.render(loud, .3f, full.data(), 9600, 30000);
+        double ratio = power(wave.data(), beepFrom, beepTo) / power(full.data(), 4800, 9600);
+        check(ratio > .8 && ratio < 1.25, "the beep is as strong as the buzz at full urgency");
         std::cout << "Fire warning tests passed.\n";
         return 0;
     } catch (const std::exception &e) {

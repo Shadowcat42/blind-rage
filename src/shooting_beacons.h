@@ -2,6 +2,7 @@
 #include "lock_trace.h"
 #include <optional>
 #include <set>
+#include <string_view>
 #include <tuple>
 
 namespace a11y {
@@ -109,6 +110,8 @@ struct AimTarget {
     bool reachable = true;
     // Melee rapid fire: an enemy projectile rather than an enemy pawn.
     bool projectile{};
+    // An enemy's spoken name (lock_names.h), filled in for melee rapid fire.
+    std::string_view name{};
 };
 // The cursor is clamped to the screen's title-safe frame (GetSafeFramePoint in
 // BCPlayerCombat.AimShotAimingCtrl), and in shooting mode the camera does not turn.

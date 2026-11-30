@@ -652,15 +652,52 @@ int main() {
         };
         fstring(locals, 0x14000, "000");
         word(base, locals + 0xc, 1);
-        fstring(locals + 0x10, 0x14200, "Time|1|A/Battle|2|B/Sync|3|C");
+        // As in game, ProcessEvent points the script's result at the caller's buffer
+        // (r5); the ReturnValue local at +0x10 keeps its zeroed copy.
+        const uint32_t recordResult = 0x14700;
+        std::memset(base + locals + 0x10, 0, 12);
+        std::memset(base + recordResult, 0, 12);
+        traceOriginal = [&](void *, uint8_t *) {
+            fstring(recordResult, 0x14200, "Time|1|A/Battle|2|B/Sync|3|C");
+        };
         context[4] = frame;
+        context[5] = recordResult;
         context[0] = actor;
         call_script(context.data(), base);
+        traceOriginal = {};
+        context[5] = 0;
         events = source.take(overflow);
         check(events.size() == 1 && events[0].record_info && events[0].record_difficulty == 1 &&
                   events[0].record_story.utf8() == "000" &&
                   events[0].record_text.utf8() == "Time|1|A/Battle|2|B/Sync|3|C",
-              "record callback copies resolved rank data even with QTE narration disabled");
+              "record callback copies resolved rank data from the result pointer");
+        // End credits: the movie's OnGetCreditText(Line, pos) returns the column text.
+        name(70, "BCGFxUI_Credittitle");
+        word(base, owner + 0x2c, 70);
+        word(base, node + 0x2c, indices[38]);
+        word(base, locals, 12);
+        word(base, locals + 4, 2);
+        // As in game, the script's return fills the interpreter's result pointer
+        // (r5); the ReturnValue local at +0x8 stays empty.
+        const uint32_t result = 0x14800;
+        std::memset(base + locals + 8, 0, 12);
+        std::memset(base + result, 0, 12);
+        traceOriginal = [&](void *, uint8_t *) { fstring(result, 0x14400, "Liam O'Brien"); };
+        context[4] = frame;
+        context[5] = result;
+        context[0] = actor;
+        call_script(context.data(), base);
+        events = source.take(overflow);
+        check(events.size() == 1 && events[0].credit && events[0].credit_line == 12 &&
+                  events[0].credit_column == 2 && events[0].credit_movie == actor &&
+                  events[0].credit_text.utf8() == "Liam O'Brien",
+              "credit callback copies the returned column from the result after the original");
+        context[5] = 0;
+        context[0] = actor;
+        call_script(context.data(), base);
+        traceOriginal = {};
+        check(source.take(overflow).empty(),
+              "credit callback without a result pointer stays quiet");
         word(base, owner + 0x2c, 8);
         word(base, node + 0x2c, indices[15]);
         // The interpreter path must not publish a second copy if a future

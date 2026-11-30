@@ -610,7 +610,9 @@ int main() {
         check(aim_target_words(true, 0, 0) == "Projectile, ahead." &&
                   aim_target_words(false, -.5f, .3f) == "Enemy, left, high." &&
                   aim_target_words(false, .4f, -.1f) == "Enemy, right." &&
-                  aim_target_words(true, 0, -.4f) == "Projectile, low.",
+                  aim_target_words(true, 0, -.4f) == "Projectile, low." &&
+                  aim_target_words(false, -.5f, 0, "Doji") == "Doji, left." &&
+                  aim_target_words(true, 0, 0, "Doji") == "Projectile, ahead.",
               "selected targets are described by kind and direction");
         check(aim_priority("enemies") == AimPriority::enemies &&
                   aim_priority("x") == AimPriority::projectiles &&

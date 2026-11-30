@@ -19,8 +19,10 @@ inline void stream_render(JumpSynth &synth, const JumpCue &cue, float gain, floa
     synth.render(cue, gain, out, frames, GetTickCount64());
 }
 inline void stream_render(FireSynth &synth, const FireCue &cue, float gain, float *out,
-                          unsigned frames, int64_t) {
-    synth.render(cue, gain, out, frames, GetTickCount64());
+                          unsigned frames, int64_t ahead) {
+    // Timed from when the block will play: blocks rendered back to back would
+    // otherwise share one clock reading and repeat the start of a beep.
+    synth.render(cue, gain, out, frames, GetTickCount64() + uint64_t(ahead / 1'000'000));
 }
 inline void stream_render(CountInSynth &synth, const CountInCue &cue, float gain, float *out,
                           unsigned frames, int64_t ahead) {

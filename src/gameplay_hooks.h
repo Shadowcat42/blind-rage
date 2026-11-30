@@ -34,7 +34,7 @@ inline std::array<uint32_t, 4> tutorial_section(const Memory &memory, uint32_t c
 class GameplayHooks {
   public:
     using Function = void (*)(void *, uint8_t *);
-    static constexpr std::array<const char *, 38> function_names{
+    static constexpr std::array<const char *, 39> function_names{
         "RequestInputJudge",
         "RequestButtonIcon",
         "UpdateButtonIcon",
@@ -72,7 +72,8 @@ class GameplayHooks {
         "EndSynchronic",
         "PlayButtonEventPress_LockOn",
         "SearchSetAimShotHomingTargetActor",
-        "UpdateJoyStickInput"};
+        "UpdateJoyStickInput",
+        "OnGetCreditText"};
     static GameplayHooks &instance() {
         static auto *value = new GameplayHooks;
         return *value;
@@ -391,6 +392,7 @@ class GameplayHooks {
         script_scene_start,
         script_scene_end,
         record_info,
+        credit_text,
         input_tick,
         qte_bind,
         qte_update,
@@ -510,21 +512,25 @@ class GameplayHooks {
         // Per pawn class: SpecialMove and AttackType offsets; the last busy state logged.
         std::map<uint32_t, std::pair<uint32_t, uint32_t>> pawn_move_fields;
         std::pair<uint8_t, uint8_t> melee_busy_logged{};
+        // Per enemy class {address, object index}: its spoken lock-on name
+        // (lock_names.h). Level classes unload, so the address alone could be reused.
+        std::map<std::pair<uint32_t, uint32_t>, std::string_view> lock_names;
         // Look-around cameras: fields resolved once, and the groups found so far.
         LookFields look_fields;
         bool look_view_resolved{}, look_camera_resolved{};
         LookTracker look;
         // Sword waves in melee: the guide, and AddColNum's offset per projectile class.
         WaveGuide waves;
-        // Per projectile class: AddColNum, AddColRelativeLocY, Speed and
-        // CylinderComponent offsets; per component class: Translation, CollisionRadius.
+        // Per projectile class: AddColNum, AddColRelativeLocY, Speed, CylinderComponent
+        // and Velocity offsets; per component class: Translation, CollisionRadius.
         struct WaveFields {
-            uint32_t addcol{}, addcol_y{}, speed{}, cylinder{};
+            uint32_t addcol{}, addcol_y{}, speed{}, cylinder{}, velocity{};
         };
         std::map<uint32_t, WaveFields> wave_fields;
         std::map<uint32_t, std::pair<uint32_t, uint32_t>> cylinder_fields;
         std::vector<uint32_t> waves_seen;
         bool waves_active{}, step_on{};
+        uint64_t beep_logged{}; // the last wind-up beep logged
         uint64_t waves_quiet_since{};
         // Wave wind-ups, read from enemies' playing animations: fields resolved
         // once; per AnimSequence the wave shots its notifies fire; per mesh the
@@ -614,6 +620,8 @@ class GameplayHooks {
             route = Route::input_tick;
         else if (cls == "BCGFxUI_ChapterMenu" && function == "OnGetRecordInfo")
             route = Route::record_info;
+        else if (cls == "BCGFxUI_Credittitle" && function == "OnGetCreditText")
+            route = Route::credit_text;
         else if (cls == "BCSeqAct_InputDivergence" && function == "RequestInputJudge")
             route = Route::qte_bind;
         else if ((cls == "BCSeqAct_InputDivergence" &&
@@ -956,6 +964,11 @@ class GameplayHooks {
                             return cached_subclass(memory, state, object, cls);
                         });
                     snapshot.active = snapshot.active && enabled_.load();
+                    // Names for the D-pad target switch (lock_names.h, shared with lock-on).
+                    for (unsigned i = 0; i < snapshot.count; ++i)
+                        if (!snapshot.targets[i].projectile)
+                            snapshot.targets[i].name =
+                                enemy_name(memory, state, snapshot.targets[i].id.pointer);
                     aim_mailbox_.put(snapshot);
                     state.tracking = snapshot;
                     SetEvent(event_);
@@ -1011,6 +1024,8 @@ class GameplayHooks {
                             std::tie(fields.special_move, fields.attack_type) = moves->second;
                         }
                         auto melee = capture_melee(memory, source, now, fields, classes);
+                        if (melee.locked && melee.target.pointer)
+                            melee.target_name = enemy_name(memory, state, melee.target.pointer);
                         if (melee.active && std::pair{melee.special_move, melee.attack_type} !=
                                                 state.melee_busy_logged) {
                             state.melee_busy_logged = {melee.special_move, melee.attack_type};
@@ -1035,6 +1050,13 @@ class GameplayHooks {
                                     !(std::bit_cast<float>(memory.u32(p.id + f.speed)) > 0))
                                     continue;
                                 WaveSample sample{p.id, p.x, p.y};
+                                if (LockVector v; f.velocity &&
+                                                  lock_vector(memory, p.id + f.velocity, v) &&
+                                                  std::isfinite(v.x) && std::isfinite(v.y) &&
+                                                  std::hypot(v.x, v.y) < 100000.f) {
+                                    sample.vx = v.x;
+                                    sample.vy = v.y;
+                                }
                                 auto extra = f.addcol ? int32_t(memory.u32(p.id + f.addcol)) : 0;
                                 sample.wide = extra > 0;
                                 auto component = f.cylinder ? memory.u32(p.id + f.cylinder) : 0;
@@ -1116,6 +1138,12 @@ class GameplayHooks {
                                                                                       ? "right"
                                                                                       : "left")
                                                                 : std::string("WAVE_STEP off"));
+                                    }
+                                    if (cues.step.beep_at &&
+                                        cues.step.beep_at != state.beep_logged) {
+                                        state.beep_logged = cues.step.beep_at;
+                                        std::lock_guard lock(wave_log_mutex_);
+                                        wave_log_.push_back("WAVE_BEEP wind-up");
                                     }
                                     state.waves_active = !waves.empty() || !windups.empty();
                                     wave_mailbox_.put(cues);
@@ -1856,6 +1884,10 @@ class GameplayHooks {
             return;
         }
         if (route == Route::record_info) {
+            // Flash calls this through ProcessEvent, so the returned rank text lands in
+            // the interpreter's result pointer (r5), not the ReturnValue local at +0x10
+            // (see Route::credit_text).
+            const auto result = ui_argument(context, 5);
             GameplayEvent event;
             event.record_info = true;
             event.record_movie = source;
@@ -1867,9 +1899,36 @@ class GameplayHooks {
             bool valid =
                 locals && event.record_index && capture_fstring(read, locals, event.record_story);
             self.original_[0](context, base);
-            if (valid && self.enabled_.load() && epoch == self.epoch_.load() &&
+            if (valid && result && self.enabled_.load() && epoch == self.epoch_.load() &&
                 memory.u32(source + 0x20) == event.record_index &&
-                capture_fstring(read, locals + 0x10, event.record_text))
+                capture_fstring(read, result, event.record_text))
+                self.publish(event);
+            return;
+        }
+        // The end-credits movie asks for each column of a line as it scrolls in
+        // (ExternalInterface OnGetCreditText(Line, pos) returning a string); no
+        // ActionScriptVoid call carries the text. Parameters (reflected live):
+        // Line +0x0, pos +0x4. Flash calls arrive through the engine's ExternalInterface
+        // callback (0x8288db70) and ProcessEvent (0x82260f60), which copies the caller's
+        // parameters into fresh locals but passes Result = caller's Parms +
+        // ReturnValueOffset (0x82261244). The script's return therefore fills r5, never
+        // the ReturnValue local at +0x8 (empty for every line in Episode 15.5).
+        if (route == Route::credit_text) {
+            const auto result = ui_argument(context, 5);
+            GameplayEvent event;
+            event.credit = true;
+            event.credit_movie = source;
+            event.credit_index = memory.u32(source + 0x20);
+            event.credit_line = locals ? int32_t(memory.u32(locals)) : -1;
+            event.credit_column = locals ? int32_t(memory.u32(locals + 4)) : -1;
+            auto read = [&](uint32_t at, void *out, size_t size) {
+                return memory.copy(at, out, size);
+            };
+            self.original_[0](context, base);
+            if (locals && result && event.credit_index && event.credit_line >= 0 &&
+                event.credit_column >= 0 && self.enabled_.load() && epoch == self.epoch_.load() &&
+                memory.u32(source + 0x20) == event.credit_index &&
+                capture_fstring(read, result, event.credit_text))
                 self.publish(event);
             return;
         }
@@ -2019,8 +2078,28 @@ class GameplayHooks {
     }
     // Class-chain test cached per class object; melee capture asks it for every
     // projectile and pawn on each rapid-fire tick.
-    // A sword-wave projectile class's AddColNum, AddColRelativeLocY, Speed and
-    // CylinderComponent offsets (0 when absent).
+    // A sword-wave projectile class's AddColNum, AddColRelativeLocY, Speed,
+    // CylinderComponent and Velocity offsets (0 when absent).
+    // An enemy's spoken name (lock_names.h): its class or nearest named parent, or
+    // "Enemy". Cached per class; each new class is logged once as LOCK_CLASS.
+    std::string_view enemy_name(const Memory &memory, Thread &state, uint32_t actor) {
+        auto cls = memory.u32(actor + 0x34);
+        const std::pair key{cls, memory.u32(cls + 0x20)};
+        auto known = state.lock_names.find(key);
+        if (known == state.lock_names.end()) {
+            std::string_view name;
+            unsigned depth = 0;
+            for (auto c = cls; c && depth < 16 && name.empty(); c = memory.u32(c + 0x40), ++depth)
+                name = lock_class_name(state.reader.object_name(memory, c));
+            if (name.empty())
+                name = kUnknownLockName;
+            known = state.lock_names.emplace(key, name).first;
+            std::lock_guard lock(wave_log_mutex_);
+            wave_log_.push_back("LOCK_CLASS " + state.reader.object_name(memory, cls) +
+                                " name=" + std::string(name));
+        }
+        return known->second;
+    }
     static const Thread::WaveFields &wave_fields_of(const Memory &memory, Thread &state,
                                                     uint32_t object) {
         auto cls = memory.u32(object + 0x34);
@@ -2033,6 +2112,7 @@ class GameplayHooks {
             f.speed = ScriptLookup::property(memory, state.reader, cls, "Speed").first;
             f.cylinder =
                 ScriptLookup::property(memory, state.reader, cls, "CylinderComponent").first;
+            f.velocity = ScriptLookup::property(memory, state.reader, cls, "Velocity").first;
             field = state.wave_fields.emplace(cls, f).first;
         }
         return field->second;

@@ -119,6 +119,12 @@ struct GameplayEvent {
     uint32_t record_movie{}, record_index{};
     CapturedString<65> record_story;
     CapturedString<513> record_text;
+    // One column of an end-credits line (BCGFxUI_Credittitle.OnGetCreditText):
+    // column 0 left, 1 centre, 2 right.
+    bool credit{};
+    int credit_line{}, credit_column{};
+    uint32_t credit_movie{}, credit_index{};
+    CapturedString<257> credit_text;
     bool timing{}, status_request{}, menu_repeat{}, menu_changed{};
     // The synchronic grade the HUD shows: 1 Good, 2 Great, 3 Excellent.
     int sync_grade{};

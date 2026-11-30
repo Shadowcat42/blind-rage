@@ -93,6 +93,26 @@ class GameplayText {
         active_.clear();
         tutorials_.clear();
         pending_.clear();
+        credit_ = {};
+        credit_text_.clear();
+        credit_serial_ = 0;
+    }
+    // End credits arrive one column at a time as each line scrolls in: the movie
+    // asks for left (0), centre (1) and right (2) in that order. Empty columns
+    // come back as "", logos as "<img>..."; a few names were never localized
+    // and come back as their key (Credit_VillagerMan00). Columns are joined in
+    // screen order and spoken once the right column arrives, or when another
+    // line or movie starts.
+    void credit(Movie movie, int line, int column, std::string text) {
+        if (credit_.movie != movie || credit_.line != line)
+            flush_credit();
+        credit_.movie = movie;
+        credit_.line = line;
+        if (column >= 0 && column < 3 && text.find("<img>") == std::string::npos &&
+            !untranslated_credit(text))
+            credit_.columns[column] = gameplay_template(std::move(text));
+        if (column >= 2)
+            flush_credit();
     }
     void apply(const PresentationEvent &event) {
         const Movie movie{event.movie, event.index};
@@ -192,6 +212,11 @@ class GameplayText {
     std::vector<TextAnnouncement> take() {
         std::vector<TextAnnouncement> out;
         for (const auto &candidate : pending_) {
+            if (candidate.channel == "credits") {
+                if (!candidate.text.empty())
+                    out.push_back(candidate);
+                continue;
+            }
             auto text = candidate;
             if (auto active =
                     std::find_if(active_.begin(), active_.end(),
@@ -229,6 +254,8 @@ class GameplayText {
             add(text.movie);
         for (const auto &panel : tutorials_)
             add(panel.movie);
+        if (credit_serial_)
+            add(credit_movie_);
         return out;
     }
     void box_text(Movie movie, std::string text) {
@@ -241,6 +268,12 @@ class GameplayText {
         }
     }
     void closed(Movie movie) {
+        if (credit_.movie == movie)
+            credit_ = {};
+        if (credit_movie_ == movie) {
+            credit_text_.clear();
+            credit_serial_ = 0;
+        }
         erase(movie, [](const Active &) { return true; });
         std::erase_if(tutorials_, [&](const Tutorial &t) { return t.movie == movie; });
     }
@@ -259,10 +292,38 @@ class GameplayText {
                     latest = panel.serial;
                     text = render(panel);
                 }
+        if (options_.subtitles && credit_serial_ > latest)
+            text = credit_text_;
         return text;
     }
 
   private:
+    struct CreditLine {
+        Movie movie;
+        int line = -1;
+        std::array<std::string, 3> columns;
+    };
+    static bool untranslated_credit(std::string_view text) {
+        if (!text.starts_with("Credit_"))
+            return false;
+        return std::all_of(text.begin(), text.end(), [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+        });
+    }
+    void flush_credit() {
+        std::string combined;
+        for (const auto &column : credit_.columns)
+            if (!column.empty())
+                combined += (combined.empty() ? "" : ", ") + column;
+        credit_.columns = {};
+        if (combined.empty())
+            return;
+        credit_text_ = combined;
+        credit_movie_ = credit_.movie;
+        credit_serial_ = ++serial_;
+        if (options_.subtitles)
+            pending_.push_back({"credits", std::move(combined), credit_serial_});
+    }
     struct Active {
         Movie movie;
         std::string tag, type, text;
@@ -312,5 +373,9 @@ class GameplayText {
     std::vector<Active> active_;
     std::vector<Tutorial> tutorials_;
     std::vector<TextAnnouncement> pending_;
+    CreditLine credit_;
+    Movie credit_movie_;
+    std::string credit_text_;
+    uint64_t credit_serial_{};
 };
 }

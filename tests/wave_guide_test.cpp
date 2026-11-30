@@ -77,6 +77,41 @@ int main() {
                   "an origin aimed at the player with its cylinder 350 aside passes by");
         }
         {
+            // The game's own velocity (Episode 16: 1500 units/s, fans of three).
+            auto blade = [](uint32_t id, float x, float y, float angle) {
+                WaveSample w{id, x, y, false, 0, 0, 100};
+                w.vx = -1500.f * std::cos(angle);
+                w.vy = -1500.f * std::sin(angle);
+                return w;
+            };
+            WaveGuide guide;
+            auto first = guide.update({blade(1, 3000, 0, 0)}, 0, 0, 0, 1, 1000);
+            check(first.step.active, "with the game's velocity, the first sight already warns");
+            // Positions that stall, then jump: the estimate would see a stopped blade,
+            // then one far too fast. The game's velocity keeps the warning steady.
+            bool steady = true;
+            float x = 3000;
+            for (int frame = 1; frame <= 10; ++frame) {
+                if (frame % 2 == 0)
+                    x -= 50;
+                steady =
+                    steady &&
+                    guide.update({blade(1, x, 0, 0)}, 0, 0, 0, 1, 1000 + frame * 16).step.active;
+            }
+            check(steady, "stalled positions don't drop the warning");
+            WaveGuide aside;
+            check(!aside.update({blade(2, 3000, 0, 0)}, 0, 400, 0, 1, 1000).step.active,
+                  "standing out of the blade's path is silent at once");
+            WaveGuide away;
+            auto leaving = blade(3, 3000, 0, 0);
+            leaving.vx = 1500.f;
+            check(!away.update({leaving}, 0, 0, 0, 1, 1000).step.active,
+                  "a blade flying away is silent");
+            check(!guide.log.empty() &&
+                      guide.log.front().find("WAVE_VELOCITY") != std::string::npos,
+                  "the log compares the game's velocity with the estimate");
+        }
+        {
             // Two wide waves 0.3 s apart share one jump cue; a wave already too close
             // for the sweep gets none.
             WaveGuide guide;
@@ -123,7 +158,17 @@ int main() {
             guide.update({}, 0, 0, 0, 1, 1000);
             WindUp swing{0x80000001, 600, 0, .5f, fan[0]};
             auto early = guide.update({}, 0, 0, 0, 1, 1016, {swing});
-            check(early.step.active && early.step.pan == 1.f, "a fan wind-up buzzes early");
+            check(!early.step.active && early.step.beep_at == 1016,
+                  "a fan wind-up beeps instead of buzzing a guessed side");
+            auto later = guide.update({}, 0, 0, 0, 1, 1100, {swing});
+            check(!later.step.active && later.step.beep_at == 1016,
+                  "the same swing keeps one beep, not a new one each update");
+            WindUp next{0x80000003, 600, 0, .5f, fan[0]};
+            check(guide.update({}, 0, 0, 0, 1, 1200, {next}).step.beep_at == 1200,
+                  "the next swing beeps again");
+            check(guide.update({}, 0, 0, 0, 1, 1300).step.beep_at == 1200,
+                  "blades out right after the swing let the beep finish");
+            check(guide.update({}, 0, 0, 0, 1, 1500).step.beep_at == 0, "and then it's gone");
             // A wide wind-up 600 units away: arrival 0.5 + 0.2 s, the jump 0.6 s before.
             WaveGuide jumper;
             jumper.update({}, 0, 0, 0, 1, 1000);

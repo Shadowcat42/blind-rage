@@ -326,6 +326,9 @@ static DWORD WINAPI run(void *) {
         // Fight tips: a short box when an enemy whose fight isn't obvious appears.
         bool modTips = setting(L"mod_tips", 1);
         gameHooks.mod_tips(modTips);
+        // Lock-on target names: speaks the enemy L1 lock-on holds whenever it changes.
+        bool lockNames = setting(L"lock_names", 1);
+        LockAnnouncer lockAnnouncer;
         uint64_t tutorialLevel = 0, chaseLevel = 0, heldFireLevel = 0, meleeLevel = 0,
                  beaconDemo = 0;
         // Lookups from the first tutorial, reused: script classes and the SE_UI cues
@@ -477,9 +480,11 @@ static DWORD WINAPI run(void *) {
             // A running tutorial holds live warnings back; its demonstration plays.
             if (gameHooks.tutorial_running() && !demo)
                 return;
-            if (!notifications.focused() || muted)
+            if (!notifications.focused() || muted) {
                 cue.active = false;
-            if (cue.active && !(fireReady && fireAudio.healthy()) &&
+                cue.beep_at = 0;
+            }
+            if ((cue.active || cue.beep_at) && !(fireReady && fireAudio.healthy()) &&
                 fireRetry.due(GetTickCount64())) {
                 fireAudio.close();
                 fireReady = fireAudio.start(cueGain * fireShare);
@@ -552,6 +557,15 @@ static DWORD WINAPI run(void *) {
                     meleeReach = melee->reach;
                 }
                 melee_output(cue);
+                if (lockAnnouncer.update(melee->active, melee->locked, melee->target.pointer,
+                                         melee->target.index)) {
+                    std::string name(melee->target_name.empty() ? kUnknownLockName
+                                                                : melee->target_name);
+                    write("LOCK_NAME " + name);
+                    // Interrupts, so switching quickly doesn't queue up names.
+                    if (lockNames && notifications.focused() && !muted && speaking)
+                        speech.speak(name, true);
+                }
             }
         };
         auto shooting_command = [&](int command) {
@@ -603,11 +617,14 @@ static DWORD WINAPI run(void *) {
                 beacon_output(cue);
                 const bool melee = lastAim->window_degrees > 0;
                 bool projectile = false;
+                std::string_view name; // the lock-on names setting covers this too
                 for (unsigned i = 0; i < lastAim->count; ++i)
-                    if (lastAim->targets[i].id == beacons.guiding())
+                    if (lastAim->targets[i].id == beacons.guiding()) {
                         projectile = lastAim->targets[i].projectile;
+                        name = lockNames ? lastAim->targets[i].name : std::string_view{};
+                    }
                 std::string text =
-                    melee ? (cue.active ? aim_target_words(projectile, cue.pan, cue.elevation)
+                    melee ? (cue.active ? aim_target_words(projectile, cue.pan, cue.elevation, name)
                                         : "No targets.")
                     : lastAim->locks >= lastAim->maximum ? "Volley full. Fire to continue."
                     : cue.active                         ? "Target cluster selected."
@@ -1108,6 +1125,8 @@ static DWORD WINAPI run(void *) {
                 qtes.quick(value == "quick");
             } else if (key == "qte_freeze") {
                 qteFreezeMs = std::clamp(int(number), 0, 300);
+            } else if (key == "lock_names") {
+                lockNames = on;
             } else if (key == "mod_tips") {
                 modTips = on;
                 gameHooks.mod_tips(on);
@@ -1404,6 +1423,14 @@ static DWORD WINAPI run(void *) {
                                     reader.script_scene(memory, event.scene_movie,
                                                         event.scene_index, event.scene_active);
                                     changed();
+                                } else if (event.credit) {
+                                    if (memory.u32(event.credit_movie + 0x20) ==
+                                            event.credit_index &&
+                                        movie_class(memory, event.credit_movie,
+                                                    "BCGFxUI_Credittitle"))
+                                        gameplay.credit({event.credit_movie, event.credit_index},
+                                                        event.credit_line, event.credit_column,
+                                                        event.credit_text.utf8());
                                 } else if (event.record_info) {
                                     if (memory.u32(event.record_movie + 0x20) ==
                                             event.record_index &&

@@ -88,18 +88,41 @@ inline bool supported_game_data(const fs::path &root, const BuildProfile &profil
 struct Module {
     uintptr_t base{};
     fs::path path;
+    bool listed{}; // The module snapshot succeeded, so an empty base means absent.
 };
+// A module snapshot of a process that is still loading DLLs can fail with
+// ERROR_BAD_LENGTH or ERROR_PARTIAL_COPY, and Windows documents retrying it. The game
+// keeps loading DLLs for about 8 seconds after it starts, right when the launcher
+// injects the mod: in one measured start, 130 of about 7,800 snapshots failed. Other
+// errors (the process exited, access denied) are returned at once.
+inline bool transient_snapshot_error(DWORD error) {
+    return error == ERROR_BAD_LENGTH || error == ERROR_PARTIAL_COPY;
+}
+template <class Open, class Wait>
+HANDLE open_snapshot_retrying(Open open, Wait wait, unsigned attempts = 100) {
+    for (unsigned attempt = 1;; ++attempt) {
+        HANDLE h = open();
+        if (h != INVALID_HANDLE_VALUE)
+            return h;
+        if (attempt >= attempts || !transient_snapshot_error(GetLastError()))
+            return INVALID_HANDLE_VALUE;
+        wait();
+    }
+}
 inline Module remote_module(DWORD pid, const wchar_t *name) {
-    auto h = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+    auto h = open_snapshot_retrying(
+        [&] { return CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid); },
+        [] { Sleep(20); });
     if (h == INVALID_HANDLE_VALUE)
         return {};
     MODULEENTRY32W m{};
     m.dwSize = sizeof(m);
     Module out;
+    out.listed = true;
     if (Module32FirstW(h, &m))
         do {
             if (!_wcsicmp(name, m.szModule)) {
-                out = {(uintptr_t)m.modBaseAddr, m.szExePath};
+                out = {(uintptr_t)m.modBaseAddr, m.szExePath, true};
                 break;
             }
         } while (Module32NextW(h, &m));

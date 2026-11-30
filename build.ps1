@@ -54,8 +54,12 @@ try {
  if($LASTEXITCODE){throw 'Fire warning test compilation failed'}
  & $compiler @common 'tests/mod_tutorials_test.cpp' '-o' 'build/tests/mod_tutorials_test.exe'
  if($LASTEXITCODE){throw 'Mod tutorial test compilation failed'}
+ & $compiler @common 'tests/lock_names_test.cpp' '-o' 'build/tests/lock_names_test.exe'
+ if($LASTEXITCODE){throw 'Lock name test compilation failed'}
  & $compiler @common 'tests/build_profile_test.cpp' '-o' 'build/hooks/build_profile_test.exe'
  if($LASTEXITCODE){throw 'Build profile test compilation failed'}
+ & $compiler @common 'tests/launcher_snapshot_test.cpp' '-o' 'build/hooks/launcher_snapshot_test.exe' '-lbcrypt'
+ if($LASTEXITCODE){throw 'Launcher snapshot test compilation failed'}
  & $compiler @common 'tests/gameplay_text_test.cpp' '-o' 'build/hooks/gameplay_text_test.exe'
  if($LASTEXITCODE){throw 'Gameplay text test compilation failed'}
  & $compiler @common 'tests/recomp_prompts_test.cpp' '-o' 'build/hooks/recomp_prompts_test.exe'
@@ -98,6 +102,7 @@ try {
   & ./build/tests/hotkey_names_test.exe; if($LASTEXITCODE){throw 'Hotkey name tests failed'}
   & ./build/tests/settings_file_test.exe; if($LASTEXITCODE){throw 'Settings file tests failed'}
   & ./build/tests/mod_tutorials_test.exe; if($LASTEXITCODE){throw 'Mod tutorial tests failed'}
+  & ./build/tests/lock_names_test.exe; if($LASTEXITCODE){throw 'Lock name tests failed'}
   & ./build/tests/fire_warning_test.exe; if($LASTEXITCODE){throw 'Fire warning tests failed'}
   & ./build/tests/settings_menu_test.exe; if($LASTEXITCODE){throw 'Settings menu tests failed'}
   & ./build/tests/look_around_test.exe; if($LASTEXITCODE){throw 'Look-around tests failed'}
@@ -111,6 +116,7 @@ try {
   & ./build/hooks/ui_hook_source_test.exe; if($LASTEXITCODE){throw 'UI hook source tests failed'}
   & ./build/speech/diagnostics_test.exe; if($LASTEXITCODE){throw 'Diagnostic tests failed'}
   & ./build/hooks/build_profile_test.exe; if($LASTEXITCODE){throw 'Build profile tests failed'}
+  & ./build/hooks/launcher_snapshot_test.exe; if($LASTEXITCODE){throw 'Launcher snapshot tests failed'}
   & ./build/hooks/gameplay_text_test.exe; if($LASTEXITCODE){throw 'Gameplay text tests failed'}
   & ./build/hooks/recomp_prompts_test.exe; if($LASTEXITCODE){throw 'Recomp prompt tests failed'}
   & ./build/hooks/gameplay_status_test.exe; if($LASTEXITCODE){throw 'Gameplay status tests failed'}

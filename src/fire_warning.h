@@ -19,6 +19,9 @@ struct FireCue {
     // Demonstration: hold for hold_ms without updates, panning from pan to pan_to.
     uint32_t hold_ms{};
     float pan_to{};
+    // A centred double beep starting at this tick (0: none), played once
+    // whatever the buzz is doing: a sword-wave wind-up (wave_guide.h).
+    uint64_t beep_at{};
 };
 struct FireSample {
     uint32_t id{};
@@ -108,9 +111,21 @@ inline std::vector<FireSample> fire_samples(const Memory &m, uint32_t pc) {
     return out;
 }
 // Band-limited sawtooth (12 harmonics), panned, rising from 140 to 260 Hz and
-// louder with urgency.
+// louder with urgency. A cue's beep_at adds two short centred beeps of the same
+// sawtooth, 70 ms each, 60 ms apart: two octaves above the buzz's top (1040 Hz)
+// so they don't blend into it, with the buzz's full-urgency power.
 class FireSynth {
   public:
+    static constexpr double kBeepLength = .07, kBeepGap = .06;
+    static constexpr float kBeepFrequency = 1040.f;
+    // The double beep's envelope, s seconds after it starts (0 outside the beeps).
+    static float beep_envelope(double s) {
+        if (s >= kBeepLength + kBeepGap)
+            s -= kBeepLength + kBeepGap;
+        if (s < 0 || s >= kBeepLength)
+            return 0.f;
+        return std::clamp(float(std::min(s, kBeepLength - s) / .005), 0.f, 1.f);
+    }
     void render(const FireCue &cue, float gain, float *out, unsigned frames, uint64_t now) {
         bool audible = cue.active && now >= cue.tick &&
                        now - cue.tick <= (cue.hold_ms ? cue.hold_ms : 200u) &&
@@ -135,10 +150,24 @@ class FireSynth {
             out[i * 2] = sample * std::sqrt((1 - pan_) * .5f);
             out[i * 2 + 1] = sample * std::sqrt((1 + pan_) * .5f);
             phase_ = std::fmod(phase_ + 6.2831853f * frequency / 48000.f, 6.2831853f);
+            if (cue.beep_at && std::isfinite(gain)) {
+                double s = (double(now) - double(cue.beep_at)) / 1000.0 + double(i) / 48000.0;
+                if (auto envelope = beep_envelope(s); envelope > 0) {
+                    float beep = 0;
+                    for (int k = 1; k <= 12; ++k)
+                        beep +=
+                            ((k & 1) ? 1.f : -1.f) * std::sin(float(k) * beep_phase_) / float(k);
+                    beep *= std::clamp(gain, 0.f, .4f) * envelope * .63661977f * .6f * .70710678f;
+                    out[i * 2] += beep;
+                    out[i * 2 + 1] += beep;
+                }
+                beep_phase_ =
+                    std::fmod(beep_phase_ + 6.2831853f * kBeepFrequency / 48000.f, 6.2831853f);
+            }
         }
     }
 
   private:
-    float phase_{}, volume_{}, pan_{};
+    float phase_{}, volume_{}, pan_{}, beep_phase_{};
 };
 } // namespace a11y

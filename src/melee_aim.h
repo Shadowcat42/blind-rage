@@ -142,8 +142,10 @@ inline AimSnapshot capture_melee_aim(const Memory &m, uint32_t pc, uint64_t tick
 }
 
 // Spoken description of a selected target: kind and direction from the aim.
-inline std::string aim_target_words(bool projectile, float pan, float elevation) {
-    std::string text = projectile ? "Projectile" : "Enemy";
+// An enemy's name (lock_names.h) replaces "Enemy" when given.
+inline std::string aim_target_words(bool projectile, float pan, float elevation,
+                                    std::string_view name = {}) {
+    std::string text = projectile ? "Projectile" : name.empty() ? "Enemy" : std::string(name);
     // pan/elevation are the beacon's yaw/pitch over 30 degrees.
     const float yaw = pan * 30.f, pitch = elevation * 30.f;
     if (std::abs(yaw) < 5 && std::abs(pitch) < 5)

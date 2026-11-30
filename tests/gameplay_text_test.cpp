@@ -194,6 +194,38 @@ int main() {
         auto batch = queue.take(overflow);
         check(overflow && batch.size() == 64, "bounded queue reports overflow");
         check(queue.take(overflow).empty() && !overflow, "draining resets overflow");
+        {
+            // End credits: columns of one line arrive left, centre, right.
+            GameplayText credits({});
+            const GameplayText::Movie roll{0x40, 3};
+            credits.credit(roll, 3, 0, "Hiroki Yasumoto");
+            credits.credit(roll, 3, 1, "");
+            check(credits.take().empty(), "credit line waits for its right column");
+            credits.credit(roll, 3, 2, "Liam O'Brien");
+            auto lines = credits.take();
+            check(lines.size() == 1 && lines[0].channel == "credits" &&
+                      lines[0].text == "Hiroki Yasumoto, Liam O'Brien",
+                  "credit columns join in screen order");
+            credits.credit(roll, 4, 0, "");
+            credits.credit(roll, 4, 1, "<img>EndCredit.StudioYondosi");
+            credits.credit(roll, 4, 2, "");
+            credits.credit(roll, 5, 1, "Credit_VillagerMan00");
+            credits.credit(roll, 5, 2, "");
+            check(credits.take().empty(), "logos, empty and unlocalized credit lines stay quiet");
+            credits.credit(roll, 6, 1, "Asura");
+            credits.credit(roll, 7, 0, "Programming");
+            lines = credits.take();
+            check(lines.size() == 1 && lines[0].text == "Asura",
+                  "a new line flushes an unfinished one");
+            check(credits.repeat() == "Asura", "repeat reads the latest credit line");
+            credits.closed(roll);
+            check(credits.repeat().empty() && credits.movies().empty(),
+                  "closing the credits movie drops its lines");
+            GameplayText quiet({false, true});
+            quiet.credit(roll, 1, 1, "Asura");
+            quiet.credit(roll, 1, 2, "");
+            check(quiet.take().empty(), "credits follow the subtitles setting");
+        }
         std::vector<uint8_t> data(0x8000);
         auto word = [&](uint32_t at, uint32_t value) {
             for (unsigned i = 0; i < 4; i++)
