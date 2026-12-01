@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Choice QTEs, where any one of several buttons works and each leads somewhere different, are read as a choice ("Square or circle."). They were silent before.
 - Dialogue boxes in some DLC episodes are read one page at a time as you go through them. They were silent before.
