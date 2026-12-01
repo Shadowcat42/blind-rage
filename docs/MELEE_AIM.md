@@ -69,7 +69,11 @@ target) and `homing_patch` (1 widened, 0 original, -1 unrecognized code).
 
 ## Melee beacon
 
-Outside rapid fire in melee sections (`PDEMode` 1) and the falling battle (`PDEMode` 7,
+Outside rapid fire in melee sections (`PDEMode` 1), the Lost Episodes' Street Fighter fights
+(`PDEMode` 6, `BCPlayerController_2DBattle_Fix`; side view: the beacon pans by the opponent's offset
+along the camera's right, fully at 300 units, with no behind pitch; reach is 175 units and pulses
+quicken from 600 units in, since the opponent stays within about 150-510 units and Ryu's AI uses
+NearDist 175, FarDist 300; 175 as reach is an inference) and the falling battle (`PDEMode` 7,
 `BCPlayerController_FallingBattle`, which moves on the same plane and only sways the mesh), a
 beacon points to an enemy.
 The game keeps its current target on the controller's `BCTargetLockControl`

@@ -38,12 +38,22 @@ struct MeleeSnapshot {
     bool airborne{}; // The target's feet are well above the player's.
     uint8_t special_move{}, attack_type{};
     float bearing{}, distance{};
-    float above{};                // Target's feet over the player's, in units (0 when unknown).
+    float above{};
+    // Side-view 2D battle (the Lost Episodes' Street Fighter fights, PDE mode 6):
+    // `lateral` is the target's offset along the camera's right, in units.
+    bool side_view{};
+    float lateral{};              // Target's feet over the player's, in units (0 when unknown).
     std::string_view target_name; // Spoken name while locked (lock_names.h).
 };
 // The game's auto-targeting radius (BCPlayerParam.LockOnDistance); also used as
 // "in reach" while locked on, where the game keeps the target at any distance.
 inline constexpr float kMeleeReach = 500.f, kMeleeBeaconRange = 3000.f;
+// Side-view 2D battles are about a fifth of melee's scale: the opponent stayed
+// within 150-510 units of the player all fight (Episode Ryu log), and Ryu's AI
+// (BC-S260_L01_PLY_01) uses NearDist and GuardDistance 175, FarDist 300. Reach
+// is 175 there (an inference: the AI's close range, not the player's attack
+// data), and pulses quicken from 600 units in to it.
+inline constexpr float kMeleeSideReach = 175.f, kMeleeSideRange = 600.f;
 // Feet this far above the player's count as airborne. An inference, not a game
 // value: well over a step or slope, well under a jump or a launched enemy.
 inline constexpr float kMeleeAirborne = 150.f;
@@ -75,11 +85,13 @@ inline MeleeSnapshot capture_melee(const Memory &m, uint32_t pc, uint64_t tick,
     out.controller = {pc, m.u32(pc + 0x20)};
     auto pawn = m.u32(pc + 0x5c4);
     out.pawn = {pawn, m.u32(pawn + 0x20)};
-    // BCPawn.PDEMode: 1 melee, 7 falling battle (Ep21; BCPlayerController_FallingBattle
-    // moves on the same plane and only sways the mesh).
+    // BCPawn.PDEMode: 1 melee, 6 2D battle (the Lost Episodes' Street Fighter fights,
+    // BCPlayerController_2DBattle_Fix), 7 falling battle (Ep21;
+    // BCPlayerController_FallingBattle moves on the same plane and only sways the mesh).
     const auto mode = m.u8(pawn + 0x466);
-    out.active = aim_context_active(m, out.controller, out.pawn) && (mode == 1 || mode == 7) &&
-                 !melee_rapid_fire(m, pc);
+    out.active = aim_context_active(m, out.controller, out.pawn) &&
+                 (mode == 1 || mode == 6 || mode == 7) && !melee_rapid_fire(m, pc);
+    out.side_view = mode == 6;
     if (!out.active)
         return out;
     auto camera = lock_camera(m, pc);
@@ -136,11 +148,14 @@ inline MeleeSnapshot capture_melee(const Memory &m, uint32_t pc, uint64_t tick,
     while (bearing < -180)
         bearing += 360;
     out.bearing = bearing; // Unreal's world is left-handed: positive is to the right.
+    // The camera's right is its forward turned 90 degrees clockwise: (-y, x).
+    if (auto f = std::hypot(camera.forward.x, camera.forward.y); f > 1e-4f)
+        out.lateral = (dx * -camera.forward.y + dy * camera.forward.x) / f;
     out.target = {target, m.u32(target + 0x20)};
     // In reach: the game's own target, within 500. The game can auto-target far
     // beyond that (Episode 22's Beads at 2000-6800 units), so being its target
     // alone is not reach.
-    out.reach = gameTarget && out.distance <= kMeleeReach;
+    out.reach = gameTarget && out.distance <= (out.side_view ? kMeleeSideReach : kMeleeReach);
     float feet{}, targetFeet{};
     if (melee_feet(m, pawn, fields, at.z, feet) &&
         melee_feet(m, target, fields, position.z, targetFeet) && std::isfinite(feet) &&
@@ -154,7 +169,7 @@ inline MeleeSnapshot capture_melee(const Memory &m, uint32_t pc, uint64_t tick,
 // (262.5 and 220 Hz with kMeleeBeaconPitch), pulses quickening with distance. It turns
 // steady only in reach; out of reach it always pulses. An airborne target raises the
 // pitch a step: about 368 Hz ahead and 309 Hz behind.
-inline constexpr float kMeleeAirborneRise = .75f;
+inline constexpr float kMeleeAirborneRise = .75f, kMeleeSideViewPan = 300.f;
 inline BeaconCue melee_cue(const MeleeSnapshot &melee) {
     BeaconCue cue;
     cue.tick = melee.tick;
@@ -165,9 +180,21 @@ inline BeaconCue melee_cue(const MeleeSnapshot &melee) {
     static const float behind = std::log2(440.f / 525.f) / .65f;
     cue.elevation =
         (std::abs(melee.bearing) > 90 ? behind : 0.f) + (melee.airborne ? kMeleeAirborneRise : 0.f);
+    // Side view: the opponent is always near 90 degrees from the camera's forward,
+    // so ahead/behind means nothing. Pan by the side on screen, fully at
+    // kMeleeSideViewPan units, and keep only the airborne rise.
+    if (melee.side_view) {
+        cue.pan = std::clamp(melee.lateral / kMeleeSideViewPan, -1.f, 1.f);
+        cue.elevation = melee.airborne ? kMeleeAirborneRise : 0.f;
+    }
     // BeaconSynth is continuous at 4 or less and fully pulsed from 8.
     cue.error =
         melee.reach ? 0.f : std::clamp(8.f + melee.distance / kMeleeBeaconRange * 37.f, 8.f, 45.f);
+    if (melee.side_view && !melee.reach)
+        cue.error = 8.f + std::clamp((melee.distance - kMeleeSideReach) /
+                                         (kMeleeSideRange - kMeleeSideReach),
+                                     0.f, 1.f) *
+                              37.f;
     cue.generation = (uint64_t(melee.target.pointer) << 8) ^ melee.target.index;
     return cue;
 }

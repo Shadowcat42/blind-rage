@@ -408,6 +408,59 @@ int main(int argc, char **argv) {
             check(!lifecycleReader.menu_movie_active(memory, 0x1000),
                   "discarded event batch fails closed instead of retaining script scene state");
         }
+        {
+            // A closed results screen (UIState 3, movie still open) keeps showing
+            // notices in its common dialog: the Lost Episodes' mission results.
+            std::vector<uint8_t> notice(0x4000);
+            auto word = [&](uint32_t at, uint32_t value) {
+                for (unsigned i = 0; i < 4; ++i)
+                    notice[at + i] = uint8_t(value >> (24 - 8 * i));
+            };
+            ReaderLayout layout;
+            layout.names_global = 0x100;
+            Reader noticeReader(layout);
+            Memory memory([&](uint32_t at, void *out, size_t n) {
+                if (uint64_t(at) + n > notice.size())
+                    return false;
+                std::memcpy(out, notice.data() + at, n);
+                return true;
+            });
+            word(0x100, 0x200);
+            word(0x104, 4);
+            for (unsigned i = 0; i < 4; ++i)
+                word(0x200 + i * 4, 0x300 + i * 0x80);
+            std::strcpy(reinterpret_cast<char *>(notice.data() + 0x308),
+                        "BCGFxUI_MissionResultMenu");
+            std::strcpy(reinterpret_cast<char *>(notice.data() + 0x388), "BCGFxUI_ResultMenu");
+            std::strcpy(reinterpret_cast<char *>(notice.data() + 0x408), "BCGFxMovieMenu");
+            std::strcpy(reinterpret_cast<char *>(notice.data() + 0x488), "BCGFxUI_PauseMenu");
+            word(0x1034, 0x1400); // movie class
+            word(0x142c, 0);
+            word(0x1440, 0x1500);
+            word(0x152c, 1);
+            word(0x1540, 0x1600);
+            word(0x162c, 2);
+            word(0x10c8, 0x80000000);
+            notice[0x1174] = 3;
+            check(!noticeReader.menu_movie_active(memory, 0x1000) &&
+                      noticeReader.results_notices(memory, 0x1000),
+                  "a closed results screen still offers its notices");
+            notice[0x1174] = 1;
+            check(!noticeReader.results_notices(memory, 0x1000),
+                  "an open results screen is read normally, not as notices");
+            notice[0x1174] = 2;
+            check(!noticeReader.results_notices(memory, 0x1000),
+                  "a results screen that is closing shows no notices");
+            notice[0x1174] = 3;
+            word(0x10c8, 0);
+            check(!noticeReader.results_notices(memory, 0x1000),
+                  "an unloaded results movie shows no notices");
+            word(0x10c8, 0x80000000);
+            word(0x142c, 3);
+            word(0x1440, 0x1600);
+            check(!noticeReader.results_notices(memory, 0x1000),
+                  "other closed menus stay excluded");
+        }
         Menu status;
         status.message = true;
         status.cursor = 0;
@@ -527,6 +580,14 @@ int main(int argc, char **argv) {
         check(menu_interrupts(menu, false) && menu_interrupts(breakdown, false) &&
                   !menu_interrupts(passage, false) && menu_interrupts(passage, true),
               "menus interrupt; illustration passages follow the text interrupt setting");
+        check(talk_demo_movie("BCGFxUI_TalkDemoEx") && talk_demo_movie("BCGFxUI_TalkDemo") &&
+                  !talk_demo_movie("BCGFxUI_IntervalDrama") && !talk_demo_movie("BCGFxUI_Hud"),
+              "the Lost Episodes' talk demo movies are read as scenes");
+        check(talk_demo_key("TalkDemo_S260 Text1") && talk_demo_key("TalkDemo_S270 Text23") &&
+                  !talk_demo_key("Ryu: Now where could this be?") &&
+                  !talk_demo_key("TalkDemo_S260 Text") && !talk_demo_key("TalkDemo_S260 Textual") &&
+                  !talk_demo_key("TalkDemo_S260 Text1 more"),
+              "only never-localized talk keys are skipped");
         check(menu_repeat_text({menu}, 50).empty() && menu_repeat_text({result}, 999).empty(),
               "repeat does not narrate another screen or movie");
         auto ordinary = menu;

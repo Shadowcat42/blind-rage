@@ -314,15 +314,29 @@ struct StickNudge {
     AimIdentity target;
     float yaw{}, pitch{}; // Error from the cursor to the target, in degrees.
     bool focus{};         // Chosen from the beacon's cluster rather than the fallback.
+    float gain{1};        // Overshoot damping applied (1 = none).
+};
+// Overshoot damping for tracking. Steering at full stick can carry the cursor past
+// a moving or close target (Episode 22's first rail sections: the error flipped
+// sides on almost every trace sample, about a degree each way). Each time the
+// error to the same target changes side, the push halves; it recovers at
+// kTrackingRecoverPerMs, so from half to full in a quarter second. A target
+// approached cleanly is never damped.
+inline constexpr float kTrackingMinGain = .125f, kTrackingRecoverPerMs = .5f / 250.f;
+struct TrackingDamping {
+    AimIdentity target;
+    float yaw{}, pitch{}, gain{1};
+    uint64_t tick{};
+    bool valid{};
 };
 // Errors are measured in the cursor's frame: right = up x aim, up' = aim x right.
 // `focus` is the beacon's selected cluster: tracking steers to the nearest
 // unlocked, reachable target in it, so the cursor goes where the beacon points.
 // Only when that cluster has nothing left does it fall back to the nearest target.
-inline std::optional<StickNudge> tracking_nudge(const AimSnapshot &snapshot, AimIdentity keep,
-                                                float strength,
-                                                const std::vector<AimIdentity> &focus = {},
-                                                float full = 1.5f, float settle = .3f) {
+inline std::optional<StickNudge>
+tracking_nudge(const AimSnapshot &snapshot, AimIdentity keep, float strength,
+               const std::vector<AimIdentity> &focus = {}, float full = 1.5f, float settle = .3f,
+               TrackingDamping *damping = nullptr, uint64_t now = 0) {
     if (!snapshot.valid || !snapshot.active || !std::isfinite(strength) || strength <= 0 ||
         !snapshot.maximum || snapshot.locks >= snapshot.maximum)
         return {};
@@ -379,13 +393,32 @@ inline std::optional<StickNudge> tracking_nudge(const AimSnapshot &snapshot, Aim
     // approach only wastes time. Taper only in the last `full` degrees.
     float stickRight = 0, stickUp = 0;
     const auto distance = std::hypot(chosenError->yaw, chosenError->pitch);
+    float gain = 1;
+    if (damping) {
+        auto &d = *damping;
+        if (!d.valid || d.target != chosen->id) {
+            d = {};
+            d.target = chosen->id;
+        } else {
+            if (now > d.tick)
+                d.gain = std::min(1.f, d.gain + float(now - d.tick) * kTrackingRecoverPerMs);
+            // Crossed over: the error now points the opposite way from last tick.
+            if (d.yaw * chosenError->yaw + d.pitch * chosenError->pitch < 0)
+                d.gain = std::max(kTrackingMinGain, d.gain * .5f);
+        }
+        d.yaw = chosenError->yaw;
+        d.pitch = chosenError->pitch;
+        d.tick = now;
+        d.valid = true;
+        gain = d.gain;
+    }
     if (distance > settle) {
-        const auto speed = std::min(distance / full, 1.f) * std::min(strength, 1.f);
+        const auto speed = std::min(distance / full, 1.f) * std::min(strength, 1.f) * gain;
         stickRight = chosenError->yaw / distance * speed;
         stickUp = chosenError->pitch / distance * speed;
     }
-    return StickNudge{stickRight,         stickUp,        chosen->id, chosenError->yaw,
-                      chosenError->pitch, chosenFromFocus};
+    return StickNudge{stickRight,         stickUp,         chosen->id, chosenError->yaw,
+                      chosenError->pitch, chosenFromFocus, gain};
 }
 struct BeaconCue {
     bool active{};

@@ -137,6 +137,10 @@ decoded. `bMovieIsOpen` alone only means the tree is still loaded.
 even while their visible labels, cursors and loaded flag remain unchanged.
 Opening menus retain their existing readiness checks. Common dialogs keep their
 own ActionScript lifecycle; they can legitimately retain native UIState 3.
+Results screens (`BCGFxUI_ResultMenu` and subclasses) call `CompleteCloseAnimation` when their
+results page closes and then show notices (mission clear, new mission, episode unlocked, extras)
+through their own common dialog while the movie stays open with UIState 3. For those movies only, an
+open common dialog (`tl_opend`) is still read; nothing else in the closed tree is.
 
 `BCGFxUI_IntervalDrama` uses a separate script-owned lifecycle: `CallStart`,
 `CallEnd` and its overridden `OnCloseAnimationComplete`, while native UIState

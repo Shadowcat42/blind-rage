@@ -3,18 +3,19 @@
 ## Unreleased
 
 - Choice QTEs, where any one of several buttons works and each leads somewhere different, are read as a choice ("Square or circle."). They were silent before.
-- End credits are also read in DLC episodes that use a different credits screen.
-- The melee beacon keeps working in a falling battle.
+- Dialogue boxes in some DLC episodes are read one page at a time as you go through them. They were silent before.
+- Notices shown after some DLC results screens (such as a mission being cleared or something new being unlocked) are read.
+- End credits are read as they scroll, one line at a time, with names in the same row joined together. Logos are skipped. They follow the subtitles setting. This includes DLC episodes that use a different credits screen.
+- The melee beacon now works in two kinds of fight where it used to stay silent. In side-view fights it pans by which side the opponent is on, with a shorter distance scale to match.
 - The melee beacon's steady "in reach" tone now needs the target to be within reach. In some fights the game targets enemies far away, and the beacon used to sound steady for them anyway; now it pulses until you're close.
 - The melee beacon rises in pitch while its target is in the air (about 368 Hz ahead and 309 Hz behind, instead of 262.5 and 220 Hz).
+- L1 aim tracking in shooting sections settles on its target instead of swinging back and forth across fast or close targets.
 - "Unlimited ready" no longer plays right after a Burst during Unlimited Mode. The game refunds the unused time but stops one point short of full, so Unlimited isn't actually ready yet; the Unlimited gauge now rounds down and reads 99 percent.
-- Lock-on names cover more enemies, including bosses and enemies from the Part IV DLC.
-- End credits are read as they scroll, one line at a time, with names in the same row joined together. Logos are skipped. They follow the subtitles setting.
-- Starting the game no longer sometimes fails with "Target Windows loader unavailable" or "DLL failed to load". The launcher now retries when Windows can't list the game's files while it is still starting up.
-- Episode records read each stat's rank again ("Battle points: 13251. Rank S."); only the overall rank was being read.
 - Lock-on target names (`lock_names`, also in the settings menu): when L1 lock-on picks a new target, by locking on, switching with the right stick or the game moving on after a kill, the enemy's name is spoken. Names come from the game's gallery; enemies not yet recognized are called "Enemy". The same setting names enemies when you switch targets in melee rapid fire. On by default.
-- The sword-wave dodge buzz reads each wave's speed and direction from the game instead of estimating them from movement, which came out badly wrong in a later fight and could leave the buzz stuck on one side regardless of where you moved.
-- While an enemy winds up a fan of sword waves, a quick centred double beep now says one is coming, instead of the buzz guessing a side. The buzz starts once the blades are out and one would hit you, pointing toward the open gap.
+- The dodge buzz for wave attacks reads each wave's speed and direction from the game instead of estimating them from movement, which could come out badly wrong and leave the buzz stuck on one side regardless of where you moved.
+- While an enemy winds up a wave attack, a quick centred double beep now says one is coming, instead of the buzz guessing a side. The buzz starts once the attack is out and would hit you, pointing toward the open gap.
+- Episode records read each stat's rank again ("Battle points: 13251. Rank S."); only the overall rank was being read.
+- Starting the game no longer sometimes fails with "Target Windows loader unavailable" or "DLL failed to load". The launcher now retries when Windows can't list the game's files while it is still starting up.
 
 ## 0.4.0
 

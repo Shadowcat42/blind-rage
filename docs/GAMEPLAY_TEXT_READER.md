@@ -46,3 +46,18 @@ Image-only text is not decoded. Icon-only QTEs use separate typed state/presenta
 Once noninterrupting speech has been handed to an external backend, the mod cannot selectively retract that utterance without risking cancellation of unrelated speech. Rapid dialogue can therefore build a backend speech backlog. Pending mod events are bounded and invalidated, but the mod does not claim to solve backend queue ownership or every pause/skip timing case.
 
 QTE findings, including misleading rotation enum names and request-based simultaneous grouping, are documented in `QTE_INPUT_RESEARCH.md`; their implementation is tracked in `EPISODE_1_GROUNDWORK.md`.
+
+## Talk demo dialogue (Lost Episodes)
+
+The Lost Episodes' dialogue boxes are `BCGFxUI_TalkDemoEx` (`BC-S260_MD_01`, `BC-S270_MD_01`; base
+`BCGFxUI_TalkDemo`, both `BCGFxMovieMenu`s, so the menu reader already discovers them). `SetData`
+preloads every line through `CallAddText`, which is therefore not a narration trigger. Paging is in
+the movie's `TalkDemo.TalkDemoMain` clip: `AddText` pushes `{Text, LeftTag, RightTag, AnimType}` into
+`m_data`; the confirm button calls `ChangeText(+1)`, which sets `m_textIdx`, calls `SetInput(false)`
+(`m_input`) and plays `text_out`; the next frame's `SetText` writes `m_data[m_textIdx].Text` into
+`m_instText.mcInst_Text.text` and calls `SetInput(true)`. After the last line it opens a `BCDialog`.
+The reader handles it like an interlude passage: it reads the text under `m_instText`, keyed by
+`m_textIdx`, waits while `m_input` is false, and requires the `mcInst_TalkWindow` child to be
+visible (`SetVisibleTalkWindow`). The localized lines already name the speaker ("Ryu: ...");
+never-localized keys (`TalkDemo_S260 Text1`) are skipped. Decoded from the movie's ActionScript
+(`research/lost-episodes/talkdemo-actions.txt`); not yet verified live.

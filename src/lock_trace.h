@@ -122,7 +122,8 @@ struct GuideInfo {
     uint32_t tracking_target{}, tracking_target_index{};
     bool tracking_hold{}, tracking_focus{};
     float tracking_yaw{std::numeric_limits<float>::quiet_NaN()},
-        tracking_pitch{std::numeric_limits<float>::quiet_NaN()};
+        tracking_pitch{std::numeric_limits<float>::quiet_NaN()},
+        tracking_gain{std::numeric_limits<float>::quiet_NaN()};
 };
 struct LockTraceRecord {
     LockTraceKind kind{};
@@ -354,6 +355,7 @@ inline std::string lock_trace_line(const LockTraceRecord &r, std::string sound) 
             << ",\"tracking_focus\":" << g.tracking_focus;
         number("tracking_yaw", g.tracking_yaw);
         number("tracking_pitch", g.tracking_pitch);
+        number("tracking_gain", g.tracking_gain);
     }
     out << ",\"sound\":" << r.sound << ",\"cue\":\"" << escaped << "\"}";
     return out.str();

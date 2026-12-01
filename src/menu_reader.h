@@ -247,6 +247,26 @@ inline int collection_grid_index(const Value *cursor, const Value *page, const V
     return index < int(count) ? index : -1;
 }
 
+// The Lost Episodes' dialogue boxes: BCGFxUI_TalkDemoEx (BC-S260_MD_01, BC-S270_MD_01)
+// and its base BCGFxUI_TalkDemo. Read page by page like the interludes.
+inline bool talk_demo_movie(std::string_view cls) {
+    return cls == "BCGFxUI_TalkDemoEx" || cls == "BCGFxUI_TalkDemo";
+}
+// A talk line that was never localized shows its key, such as "TalkDemo_S260 Text1"
+// (DLCCOLLABO01.int [TalkDemo]).
+inline bool talk_demo_key(std::string_view text) {
+    constexpr std::string_view prefix = "TalkDemo_S", middle = " Text";
+    auto at = text.find(middle);
+    if (!text.starts_with(prefix) || at == std::string_view::npos ||
+        text.find(' ') != text.rfind(' ') || at + middle.size() == text.size())
+        return false;
+    auto digits = [](std::string_view part) {
+        return !part.empty() &&
+               std::all_of(part.begin(), part.end(), [](char c) { return c >= '0' && c <= '9'; });
+    };
+    return digits(text.substr(prefix.size(), at - prefix.size())) &&
+           digits(text.substr(at + middle.size()));
+}
 inline bool script_scene_protocol(std::string_view cls) {
     return cls == "BCGFxUI_IntervalDrama" || cls == "BCGFxUI_LastCheck";
 }
@@ -1009,16 +1029,73 @@ class Reader {
         }
         return record_panels_[record_browser_.difficulty];
     }
+    // An open common dialog (tl_opend) in clip c: its text as one modal message.
+    std::optional<Menu> open_dialog(const Memory &m, uint32_t movie, uint32_t c,
+                                    const Members &fields) const {
+        auto opened = get(fields, "tl_opend");
+        if (!opened || opened->type != 2 || !opened->boolean || !visible(m, c))
+            return {};
+        std::string body;
+        for (auto line : text(m, c)) {
+            if (line.find_first_not_of(". ") == std::string::npos)
+                continue;
+            while (!line.empty() && line.back() == '.')
+                line.pop_back();
+            if (!body.empty())
+                body += ". ";
+            body += line;
+        }
+        if (body.empty())
+            return {};
+        Menu dialog;
+        dialog.movie = movie;
+        dialog.selector = c;
+        dialog.cursor = 0;
+        dialog.message = true;
+        dialog.modal = true;
+        auto type = get(fields, "tl_type");
+        dialog.pending = type && (type->type == 3 || type->type == 4) && type->number == 2;
+        dialog.items.push_back({body, "", true});
+        return dialog;
+    }
+    // Results screens keep running after their results page closes: the movie
+    // calls CompleteCloseAnimation (UIState 3) and then shows its notices (mission
+    // clear, new mission, episode unlocked, extras) in its own common dialog while
+    // the movie stays open. Lost Episode mission dump: BCGFxUI_MissionResultMenu
+    // open with UIState 3 and "A new episode has been unlocked." in mcInst_CmnDialog.
+    bool results_notices(const Memory &m, uint32_t movie) {
+        uint8_t state = 255;
+        if (!(m.u32(movie + 0xc8) & 0x80000000) || !m.copy(movie + 0x174, &state, 1) || state != 3)
+            return false;
+        std::set<uint32_t> seen;
+        for (auto cls = m.u32(movie + 0x34); cls && seen.insert(cls).second && seen.size() < 20;
+             cls = m.u32(cls + 0x40))
+            if (object_name(m, cls) == "BCGFxUI_ResultMenu")
+                return true;
+        return false;
+    }
     std::vector<Menu> menus(const Memory &m) {
         std::vector<Menu> out;
         bool inactiveSelection = false;
         for (auto movie : movies_) {
             if (m.u32(movie.p + 0x20) != movie.index || m.u32(movie.p + 0x34) != movie.cls)
                 continue;
-            // Loaded movie trees outlive their interactive menu during closing.
-            if (!menu_movie_active(m, movie.p))
-                continue;
-            const bool illustrationScene = class_name(m, movie.p) == "BCGFxUI_IntervalDrama";
+            // Loaded movie trees outlive their interactive menu during closing. A
+            // closed results screen still shows notices in its common dialog.
+            bool noticesOnly = false;
+            if (!menu_movie_active(m, movie.p)) {
+                if (!results_notices(m, movie.p))
+                    continue;
+                noticesOnly = true;
+            }
+            const auto movieClass = class_name(m, movie.p);
+            const bool illustrationScene = movieClass == "BCGFxUI_IntervalDrama";
+            // The Lost Episodes' dialogue boxes (BCGFxUI_TalkDemoEx in BC-S260_MD_01 and
+            // BC-S270_MD_01, base BCGFxUI_TalkDemo). Their TalkDemoMain clip works like
+            // the interludes: AddText preloads every line into m_data, ChangeText
+            // advances m_textIdx and turns input off while the old line animates out,
+            // and SetText then fills m_instText and turns input back on.
+            const bool talkScene = talk_demo_movie(movieClass);
             std::optional<Results> result;
             std::unordered_set<uint32_t> seen;
             for (auto field : {0x180u, 0x17cu}) {
@@ -1034,12 +1111,32 @@ class Reader {
                         !visible(m, c))
                         continue;
                     auto fields = members(m, m.u32(c + 0x1c8));
+                    if (noticesOnly) {
+                        if (auto dialog = open_dialog(m, movie.p, c, fields))
+                            out.push_back(std::move(*dialog));
+                        auto kids = children(m, c);
+                        todo.insert(todo.end(), kids.rbegin(), kids.rend());
+                        continue;
+                    }
                     // Read only the active illustration text container. AddText
                     // can preload future pages and is not a narration trigger.
-                    if (illustrationScene) {
-                        auto content = get(fields, "m_instText"), shown = get(fields, "m_visible");
-                        if (content && content->type == 7 && shown && shown->type == 2 &&
-                            shown->boolean) {
+                    if (illustrationScene || talkScene) {
+                        auto content = get(fields, "m_instText");
+                        bool shown = false;
+                        if (illustrationScene) {
+                            auto flag = get(fields, "m_visible");
+                            shown = flag && flag->type == 2 && flag->boolean;
+                        } else if (get(fields, "m_data") && get(fields, "m_textIdx")) {
+                            // SetVisibleTalkWindow sets mcInst_TalkWindow._visible; the
+                            // VS screen can play with the window hidden.
+                            shown = true;
+                            for (auto child : children(m, c)) {
+                                auto path = character_name(m, child);
+                                if (path.substr(path.find_last_of('.') + 1) == "mcInst_TalkWindow")
+                                    shown = visible(m, child);
+                            }
+                        }
+                        if (content && content->type == 7 && shown) {
                             auto display = m.u32(content->pointer + 4);
                             std::string body;
                             for (const auto &line : text(m, display)) {
@@ -1047,6 +1144,8 @@ class Reader {
                                     body += ' ';
                                 body += line;
                             }
+                            if (talkScene && talk_demo_key(body))
+                                body.clear();
                             if (!body.empty()) {
                                 Menu scene;
                                 scene.movie = movie.p;
@@ -1463,32 +1562,8 @@ class Reader {
                             }
                         }
                     }
-                    auto opened = get(fields, "tl_opend");
-                    if (opened && opened->type == 2 && opened->boolean && visible(m, c)) {
-                        std::string body;
-                        for (auto line : text(m, c)) {
-                            if (line.find_first_not_of(". ") == std::string::npos)
-                                continue;
-                            while (!line.empty() && line.back() == '.')
-                                line.pop_back();
-                            if (!body.empty())
-                                body += ". ";
-                            body += line;
-                        }
-                        if (!body.empty()) {
-                            Menu dialog;
-                            dialog.movie = movie.p;
-                            dialog.selector = c;
-                            dialog.cursor = 0;
-                            dialog.message = true;
-                            dialog.modal = true;
-                            auto type = get(fields, "tl_type");
-                            dialog.pending =
-                                type && (type->type == 3 || type->type == 4) && type->number == 2;
-                            dialog.items.push_back({body, "", true});
-                            out.push_back(std::move(dialog));
-                        }
-                    }
+                    if (auto dialog = open_dialog(m, movie.p, c, fields))
+                        out.push_back(std::move(*dialog));
                     if (cur && (cur->type == 3 || cur->type == 4) && std::isfinite(cur->number) &&
                         items && items->type == 6 && visible(m, c)) {
                         auto a = items->pointer, ptr = m.u32(a + 0x38), count = m.u32(a + 0x3c),

@@ -493,6 +493,7 @@ class GameplayHooks {
         };
         std::map<uint32_t, Blocked> blocked;
         std::optional<StickNudge> tracking_choice;
+        TrackingDamping tracking_damping;
         uint64_t last_guide{};
         std::map<std::pair<uint32_t, std::string>, bool> classes;
         uint32_t clock_source{};
@@ -1387,6 +1388,7 @@ class GameplayHooks {
                         g.tracking_focus = state.tracking_choice->focus;
                         g.tracking_yaw = state.tracking_choice->yaw;
                         g.tracking_pitch = state.tracking_choice->pitch;
+                        g.tracking_gain = state.tracking_choice->gain;
                     }
                     trace_.push(record, now);
                 }
@@ -1667,6 +1669,7 @@ class GameplayHooks {
             state.tracking_hold = false;
             state.blocked.clear();
             state.tracking_choice.reset();
+            state.tracking_damping = {};
             state.last_guide = 0;
             state.walk_events.clear();
             state.walk_refreshed = 0;
@@ -1712,10 +1715,13 @@ class GameplayHooks {
                     focus = self.tracking_focus_;
                 }
                 nudge = tracking_nudge(shot, state.tracking_target, self.tracking_strength_.load(),
-                                       focus);
+                                       focus, 1.5f, .3f, &state.tracking_damping, GetTickCount64());
             }
             state.tracking_target = nudge ? nudge->target : AimIdentity{};
             state.tracking_choice = nudge;
+            // Not steering: the next steer starts undamped and with no old error.
+            if (!nudge)
+                state.tracking_damping = {};
             auto input = memory.u32(source + 0x454);
             const uint32_t upAt = input + 0x13c, rightAt = input + 0x140;
             auto readFloat = [&](uint32_t at) { return std::bit_cast<float>(memory.u32(at)); };

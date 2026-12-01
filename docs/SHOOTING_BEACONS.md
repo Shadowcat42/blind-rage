@@ -41,7 +41,12 @@ nothing left does it take the nearest target overall. It keeps its current targe
 while that stays eligible, eases
 steers in a straight line at the game's full cursor speed (a target locks the moment
 the cursor enters its cone, as Episode 1's lock time is 0), tapers only in the last
-1.5 degrees, settles inside 0.3 degrees and stops at a full volley.
+1.5 degrees, settles inside 0.3 degrees and stops at a full volley. If the error to the same target changes side between ticks (the cursor
+crossed over it), the push halves, down to an eighth; it recovers from half to full in a quarter
+second, and resets for a new target or when steering stops. A clean approach is never damped. Added
+for Episode 22's first rail sections, where traced errors flipped side almost every sample, about
+a degree each way. The lock trace's guide records log the applied `tracking_gain`. Not yet tested
+in game.
 Any stick deflection beyond 0.2 takes priority and suspends steering. L1's own
 lock-on returns immediately in shooting mode (PDE mode 4), which Episode 1's rail
 sections use, and the mod never blocks the button. `tracking_strength` (0-100)

@@ -77,6 +77,42 @@ int main() {
             check(nudge && nudge->target == AimIdentity{0x100, 1},
                   "tracking skips a target the cursor cannot reach, even its current one");
             shot.targets[1].reachable = true;
+            // Overshoot damping (Episode 22): the error changing side halves the push,
+            // and it recovers over time.
+            {
+                AimSnapshot one = shot;
+                one.count = 1;
+                one.targets[0] = {{0x400, 4}, at(1, 0), false, 1000};
+                TrackingDamping damp;
+                auto step = [&](float yaw, uint64_t now) {
+                    one.targets[0].direction = at(yaw, 0);
+                    return tracking_nudge(one, {0x400, 4}, 1.f, {}, 1.5f, .3f, &damp, now);
+                };
+                auto n = step(1, 1000);
+                check(n && n->gain == 1 && std::abs(n->right - 1 / 1.5f) < .01f,
+                      "a clean approach is not damped");
+                n = step(.8f, 1016);
+                check(n && n->gain == 1, "approaching from the same side stays undamped");
+                n = step(-1, 1032);
+                check(n && std::abs(n->gain - .5f) < .001f &&
+                          std::abs(n->right + .5f / 1.5f) < .01f,
+                      "crossing past the target halves the push");
+                n = step(1, 1048);
+                check(n && n->gain < .5f && n->gain > .25f,
+                      "crossing back halves it again (after a little recovery)");
+                for (int i = 0; i < 6; ++i)
+                    n = step(1, 1048 + 16 * (i + 1));
+                check(n && n->gain < 1, "recovery takes time");
+                n = step(1, 2000);
+                check(n && n->gain == 1, "a quarter second without crossing restores full push");
+                for (int i = 0; i < 20; ++i)
+                    n = step(i % 2 ? 1.f : -1.f, 3000 + i);
+                check(n && n->gain >= kTrackingMinGain && n->gain < .2f,
+                      "continued swinging is floored, not stopped");
+                one.targets[0] = {{0x500, 5}, at(-1, 0), false, 1000};
+                n = tracking_nudge(one, {}, 1.f, {}, 1.5f, .3f, &damp, 3100);
+                check(n && n->gain == 1, "a new target starts undamped");
+            }
         }
         {
             // The Episode 1 projection seen in captures: forward +X, right +Y, up +Z,
@@ -636,6 +672,46 @@ int main() {
                 data[pawn + 0x466] = 7;
                 check(capture_melee(memory, pc, 100, fields, classes).active,
                       "the melee beacon runs in the falling battle (PDE mode 7)");
+                // 2D battle (PDE mode 6): pan by the side on screen, no behind pitch.
+                data[pawn + 0x466] = 6;
+                {
+                    auto side = capture_melee(memory, pc, 100, fields, classes);
+                    auto sideCue = melee_cue(side);
+                    check(side.active && side.side_view && std::abs(side.lateral + 200) < .5f &&
+                              std::abs(sideCue.pan + 200.f / kMeleeSideViewPan) < .01f &&
+                              sideCue.elevation == 0,
+                          "the Street Fighter fights pan the beacon by screen side");
+                    real(enemy + 0x54, -800);
+                    sideCue = melee_cue(capture_melee(memory, pc, 100, fields, classes));
+                    check(sideCue.active && sideCue.elevation == 0,
+                          "a 2D opponent never gets the behind pitch");
+                    // The 2D scale: steady within 175, pulses quickening from 600 in.
+                    real(enemy + 0x54, 0);
+                    real(enemy + 0x58, -150);
+                    side = capture_melee(memory, pc, 100, fields, classes);
+                    check(side.reach && melee_cue(side).error == 0,
+                          "a 2D opponent within 175 units is in reach: steady tone");
+                    real(enemy + 0x58, -400);
+                    side = capture_melee(memory, pc, 100, fields, classes);
+                    sideCue = melee_cue(side);
+                    check(!side.reach &&
+                              std::abs(sideCue.error -
+                                       (8 + (400 - kMeleeSideReach) /
+                                                (kMeleeSideRange - kMeleeSideReach) * 37)) < .1f,
+                          "a 2D opponent at 400 units pulses mid-scale");
+                    real(enemy + 0x54, 800);
+                    real(enemy + 0x58, -200);
+                    check(melee_cue(capture_melee(memory, pc, 100, fields, classes)).error == 45,
+                          "beyond 600 units a 2D opponent pulses slowest");
+                    data[pawn + 0x466] = 1;
+                    real(enemy + 0x54, 0);
+                    real(enemy + 0x58, -400);
+                    check(capture_melee(memory, pc, 100, fields, classes).reach,
+                          "normal melee keeps its 500-unit reach");
+                    data[pawn + 0x466] = 6;
+                    real(enemy + 0x54, 800);
+                    real(enemy + 0x58, -200);
+                }
                 data[pawn + 0x466] = 4;
                 check(!capture_melee(memory, pc, 100, fields, classes).active,
                       "no melee beacon in rail shooting (PDE mode 4)");
