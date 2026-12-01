@@ -448,6 +448,9 @@ class GameplayHooks {
         QteSchema schema = QteSchema::divergence;
         uint64_t generation{}, observed_revision{};
         bool published{};
+        // BCSeqAct_ButtonDivergence: its CheckActivate never runs CheckInJudgeArea,
+        // so bJudgeArea stays false while it judges.
+        bool area_free{};
         QteGroup last;
     };
     struct TimingBinding {
@@ -512,6 +515,10 @@ class GameplayHooks {
         // Per pawn class: SpecialMove and AttackType offsets; the last busy state logged.
         std::map<uint32_t, std::pair<uint32_t, uint32_t>> pawn_move_fields;
         std::pair<uint8_t, uint8_t> melee_busy_logged{};
+        // Actor.CylinderComponent and CylinderComponent.CollisionHeight offsets, for
+        // the melee beacon's airborne check; looked up once from the player pawn.
+        uint32_t cylinder_field{}, collision_height_field{};
+        bool cylinder_resolved{};
         // Per enemy class {address, object index}: its spoken lock-on name
         // (lock_names.h). Level classes unload, so the address alone could be reused.
         std::map<std::pair<uint32_t, uint32_t>, std::string_view> lock_names;
@@ -620,7 +627,10 @@ class GameplayHooks {
             route = Route::input_tick;
         else if (cls == "BCGFxUI_ChapterMenu" && function == "OnGetRecordInfo")
             route = Route::record_info;
-        else if (cls == "BCGFxUI_Credittitle" && function == "OnGetCreditText")
+        // Episode 22's staff roll (BC-S250_SR_01) uses BCGFxUI_CredittitleEx, which
+        // overrides OnGetCreditText with the same (Line, pos) -> string signature.
+        else if ((cls == "BCGFxUI_Credittitle" || cls == "BCGFxUI_CredittitleEx") &&
+                 function == "OnGetCreditText")
             route = Route::credit_text;
         else if (cls == "BCSeqAct_InputDivergence" && function == "RequestInputJudge")
             route = Route::qte_bind;
@@ -753,11 +763,15 @@ class GameplayHooks {
             it->index = index;
             it->cls = memory.u32(source + 0x34);
             it->schema = schema;
+            it->area_free = schema == QteSchema::divergence &&
+                            subclass(memory, state.reader, source, "BCSeqAct_ButtonDivergence");
             it->generation = ++generation_;
         }
         if (it->schema != schema || it->cls != memory.u32(source + 0x34)) {
             it->schema = schema;
             it->cls = memory.u32(source + 0x34);
+            it->area_free = schema == QteSchema::divergence &&
+                            subclass(memory, state.reader, source, "BCSeqAct_ButtonDivergence");
             it->published = false;
             it->generation = ++generation_;
         }
@@ -772,11 +786,12 @@ class GameplayHooks {
     }
     void snapshot(const Memory &memory, Binding &binding) {
         QteGroup group;
-        bool valid = memory.u32(binding.source + 0x20) == binding.index &&
-                     memory.u32(binding.source + 0x34) == binding.cls &&
-                     (binding.schema == QteSchema::divergence
-                          ? capture_qte_group(memory, binding.source, binding.pc, group)
-                          : capture_animation_qte(memory, binding.source, binding.schema, group));
+        bool valid =
+            memory.u32(binding.source + 0x20) == binding.index &&
+            memory.u32(binding.source + 0x34) == binding.cls &&
+            (binding.schema == QteSchema::divergence
+                 ? capture_qte_group(memory, binding.source, binding.pc, group, binding.area_free)
+                 : capture_animation_qte(memory, binding.source, binding.schema, group));
         if (!valid) {
             group = {};
             group.source = binding.source;
@@ -1022,6 +1037,26 @@ class GameplayHooks {
                                                         .first})
                                             .first;
                             std::tie(fields.special_move, fields.attack_type) = moves->second;
+                            if (!state.cylinder_resolved) {
+                                state.cylinder_field =
+                                    ScriptLookup::property(memory, state.reader, pawnClass,
+                                                           "CylinderComponent")
+                                        .first;
+                                // Absent: stop looking. Present: wait for the component.
+                                state.cylinder_resolved = !state.cylinder_field;
+                                if (auto cylinder = state.cylinder_field
+                                                        ? memory.u32(self + state.cylinder_field)
+                                                        : 0) {
+                                    state.collision_height_field =
+                                        ScriptLookup::property(memory, state.reader,
+                                                               memory.u32(cylinder + 0x34),
+                                                               "CollisionHeight")
+                                            .first;
+                                    state.cylinder_resolved = true;
+                                }
+                            }
+                            fields.cylinder = state.cylinder_field;
+                            fields.collision_height = state.collision_height_field;
                         }
                         auto melee = capture_melee(memory, source, now, fields, classes);
                         if (melee.locked && melee.target.pointer)

@@ -4,6 +4,7 @@
 // enemy's name is spoken. The names are the game's own, from the gallery
 // (Collection.int); each class was matched from game data, see
 // docs/LOCK_ON_NAMES.md. Classes not listed are spoken as "Enemy".
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string_view>
@@ -11,7 +12,7 @@ namespace a11y {
 struct LockName {
     std::string_view abbreviation, name;
 };
-inline constexpr std::array<LockName, 12> kLockNames{{
+inline constexpr std::array<LockName, 13> kLockNames{{
     {"sar", "Gohma Howler"},
     {"ray", "Gohma Stinger"},
     {"sai", "Gohma Charger"},
@@ -24,6 +25,17 @@ inline constexpr std::array<LockName, 12> kLockNames{{
     {"ogs", "Augus"},
     {"ysa", "Yasha"},
     {"dus", "Deus"},
+    {"cbt", "Chakravartin"},
+}};
+// Classes whose name starts with a capital, matched by their whole letter run
+// (any case) after BCPawn_ and an optional "Enemy_": BCPawn_Enemy_Ysa03 (Episode
+// 21), BCPawn_BeadCbt_Offense (the orbs circling Chakravartin; the game gives them
+// no name, "Orb" was chosen by the user), BCPawn_PDECbt01_01 (Episode 22's rail
+// shooting).
+inline constexpr std::array<LockName, 3> kLockNamesWhole{{
+    {"ysa", "Yasha"},
+    {"beadcbt", "Orb"},
+    {"pdecbt", "Chakravartin"},
 }};
 inline constexpr std::string_view kUnknownLockName = "Enemy";
 // The name for one class, such as BCPawn_sar02 or BCPawn_rayPDE: the run of
@@ -37,9 +49,21 @@ inline std::string_view lock_class_name(std::string_view cls) {
     size_t length = 0;
     while (length < cls.size() && cls[length] >= 'a' && cls[length] <= 'z')
         ++length;
-    for (const auto &entry : kLockNames)
-        if (cls.substr(0, length) == entry.abbreviation)
+    if (length)
+        for (const auto &entry : kLockNames)
+            if (cls.substr(0, length) == entry.abbreviation)
+                return entry.name;
+    if (constexpr std::string_view enemy = "Enemy_"; cls.starts_with(enemy))
+        cls.remove_prefix(enemy.size());
+    std::string_view letters =
+        cls.substr(0, std::min(cls.find_first_of("0123456789_"), cls.size()));
+    for (const auto &entry : kLockNamesWhole) {
+        bool same = letters.size() == entry.abbreviation.size();
+        for (size_t i = 0; same && i < letters.size(); ++i)
+            same = char(letters[i] | 0x20) == entry.abbreviation[i];
+        if (same)
             return entry.name;
+    }
     return {};
 }
 // Decides when to speak: whenever L1 lock-on holds an enemy other than the one

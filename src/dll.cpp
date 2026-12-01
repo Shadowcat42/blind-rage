@@ -411,7 +411,7 @@ static DWORD WINAPI run(void *) {
         bool meleeReady = false;
         uint64_t meleeTarget = 0, meleeSeen = 0;
         uint32_t lastController = 0; // For F5 dumps' gameplay section.
-        bool meleeReach = false;
+        bool meleeReach = false, meleeAirborne = false;
         auto melee_output = [&](BeaconCue cue) {
             if (!notifications.focused() || muted || !meleeEnabled)
                 cue.active = false;
@@ -548,13 +548,17 @@ static DWORD WINAPI run(void *) {
                     meleeSeen = melee->tick;
                 auto cue = melee_cue(*melee);
                 if (meleeEnabled && cue.active &&
-                    (cue.generation != meleeTarget || melee->reach != meleeReach))
+                    (cue.generation != meleeTarget || melee->reach != meleeReach ||
+                     melee->airborne != meleeAirborne))
                     write("MELEE_TARGET distance=" + std::to_string(int(melee->distance)) +
                           " bearing=" + std::to_string(int(melee->bearing)) + " locked=" +
-                          std::to_string(melee->locked) + " reach=" + std::to_string(melee->reach));
+                          std::to_string(melee->locked) + " reach=" + std::to_string(melee->reach) +
+                          " above=" + std::to_string(int(melee->above)) +
+                          (melee->airborne ? " airborne" : ""));
                 if (cue.active) {
                     meleeTarget = cue.generation;
                     meleeReach = melee->reach;
+                    meleeAirborne = melee->airborne;
                 }
                 melee_output(cue);
                 if (lockAnnouncer.update(melee->active, melee->locked, melee->target.pointer,

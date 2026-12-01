@@ -73,7 +73,7 @@ class GameplayStatus {
                     u.mode = event.flag;
                     u.full = false;
                 } else {
-                    u.value = percent(event.value);
+                    u.value = percent_down(event.value);
                     // Ready once the gauge fills, outside the mode (whose value is
                     // the time left) and only while Unlimited is available.
                     bool full = !u.mode && *u.value >= 100;
@@ -196,6 +196,13 @@ class GameplayStatus {
   private:
     static int percent(float value) {
         return int(std::lround(std::clamp(value, 0.f, 1.f) * 100));
+    }
+    // The Unlimited gauge rounds down: L2 works only at exactly full
+    // (IsMaxUnlimitedModeGaugeValue), and a Burst during Unlimited Mode refunds the
+    // time left as at most 999 of 1000 (Tick_ProcessExciteCore), which must not
+    // read as 100. The small margin keeps float error from losing a whole percent.
+    static int percent_down(float value) {
+        return int(std::floor(std::clamp(value, 0.f, 1.f) * 100 + .001f));
     }
     struct Ready {
         Movie movie{};

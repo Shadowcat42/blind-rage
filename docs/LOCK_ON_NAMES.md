@@ -33,6 +33,8 @@ other game data:
 | `sai` | Gohma Charger | Plays `SE_rhino_*`; gallery: "resemble rhinoceroses" |
 | `zou` | Gohma Crusher | Plays `SE_elephant_*`; gallery: "resemble elephants" |
 | `ray` | Gohma Stinger | Plays `SE_fish_*`; Episode 3 (`BC-S020`) has only `sar` and `ray` Gohma, and the wiki lists only Howlers and Stingers there |
+| `cbt` | Chakravartin | Gallery `CharaPicture14`; its fights play `SE_chakra_*` sounds (`BC-S250_L02_PLY_03`); also `PDECbt` in Episode 22's rail shooting |
+| `BeadCbt` | Orb | The orbs circling Chakravartin (`BCPawn_BeadCbt_Offense`/`_Defense`). The game never names them; "Orb" was the user's choice |
 | `kam` | Gohma Squasher | Episode 8 (`BC-S070`) has only `sar` and `kam` Gohma, and the wiki lists Howlers and Squashers there |
 
 Voice and sound links come from AnimSequence notifies in the level packages
@@ -40,7 +42,9 @@ Voice and sound links come from AnimSequence notifies in the level packages
 lists per episode are from the packages.
 
 A class's name is the lowercase run after `BCPawn_`, so variants such as `sar02`,
-`sarPDE` or `jzo03` share it; the class's parents are tried in turn. Any other enemy
+`sarPDE` or `jzo03` share it; the class's parents are tried in turn. Classes starting
+with a capital are matched by their whole letter run in any case, after an optional
+`Enemy_`: `Enemy_Ysa03` (Yasha in Episode 21), `BeadCbt_Offense`, `PDECbt01_01`. Any other enemy
 is spoken as "Enemy". Not yet matched: the Glider (probably `min`, an inference
 from the Japanese for lionfish), the giant Gohma (Striker, Lasher, Carrier, Vlitra),
 Wyzen (his voice set plays from `mhr02` animations, but no pawn class has been

@@ -564,9 +564,47 @@ int main() {
                 put(pc + 0x904, control);
                 put(control + 0x10, enemy);
                 melee = capture_melee(memory, pc, 100, fields, classes);
+                check(melee.target.pointer == enemy && !melee.reach && !melee.locked &&
+                          melee_cue(melee).error >= 8,
+                      "a far automatic target (Episode 22's Beads) is not in reach: pulses");
+                real(enemy + 0x54, 300);
+                melee = capture_melee(memory, pc, 100, fields, classes);
                 check(melee.target.pointer == enemy && melee.reach && !melee.locked &&
                           melee_cue(melee).error == 0,
-                      "the game's automatic target is in reach: steady tone");
+                      "the game's automatic target within 500 is in reach: steady tone");
+                // Airborne: the target's feet (centre minus CollisionHeight) well above
+                // the player's raise the pitch; behind still lowers it.
+                {
+                    constexpr uint32_t playerCylinder = 0x11100, enemyCylinder = 0x11200;
+                    MeleeFields air = fields;
+                    air.cylinder = 0x480;
+                    air.collision_height = 0x8;
+                    put(pawn + 0x480, playerCylinder);
+                    put(enemy + 0x480, enemyCylinder);
+                    real(playerCylinder + 0x8, 90);
+                    real(enemyCylinder + 0x8, 200);
+                    real(enemy + 0x5c, 110); // Taller enemy on the same ground.
+                    melee = capture_melee(memory, pc, 100, air, classes);
+                    check(!melee.airborne && std::abs(melee.above) < .5f &&
+                              melee_cue(melee).elevation == 0,
+                          "a taller enemy on the ground is not airborne");
+                    real(enemy + 0x5c, 110 + 400);
+                    melee = capture_melee(memory, pc, 100, air, classes);
+                    check(melee.airborne && std::abs(melee.above - 400) < .5f &&
+                              std::abs(melee_cue(melee).elevation - kMeleeAirborneRise) < .001f,
+                          "an enemy 400 units up raises the beacon's pitch");
+                    real(enemy + 0x54, -300);
+                    auto behindAir = melee_cue(capture_melee(memory, pc, 100, air, classes));
+                    check(behindAir.elevation > 0 && behindAir.elevation < kMeleeAirborneRise,
+                          "airborne behind sits between ground ahead and airborne ahead");
+                    real(enemy + 0x54, 300);
+                    check(!capture_melee(memory, pc, 100, fields, classes).airborne,
+                          "without the cylinder fields nothing is airborne");
+                    real(enemy + 0x5c, 0);
+                    put(pawn + 0x480, 0);
+                    put(enemy + 0x480, 0);
+                }
+                real(enemy + 0x54, 800);
                 // Counters and special attacks run as special moves: the beacon hushes.
                 MeleeFields moves = fields;
                 moves.special_move = 0x470;
@@ -595,6 +633,12 @@ int main() {
                 check(!capture_melee(memory, pc, 100, fields, classes).active,
                       "the melee beacon yields to rapid fire");
                 data[pawn + 0x454] = 0;
+                data[pawn + 0x466] = 7;
+                check(capture_melee(memory, pc, 100, fields, classes).active,
+                      "the melee beacon runs in the falling battle (PDE mode 7)");
+                data[pawn + 0x466] = 4;
+                check(!capture_melee(memory, pc, 100, fields, classes).active,
+                      "no melee beacon in rail shooting (PDE mode 4)");
                 data[pawn + 0x466] = 0;
                 put(pc + 0x904, 0);
                 put(control + 0x10, 0);

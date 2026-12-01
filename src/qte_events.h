@@ -34,7 +34,10 @@ inline CueName cue_name(const uint8_t *p) {
 
 // This runs at a selected script-return boundary, on the game thread. Copy
 // bounded arrays together: the worker must never chase live judge/list pointers.
-inline bool capture_qte_group(const Memory &m, uint32_t source, uint32_t pc, QteGroup &out) {
+// area_free: the action never sets bJudgeArea (BCSeqAct_ButtonDivergence, whose
+// CheckActivate skips CheckInJudgeArea and judges on bStartInput and bEnableJudge).
+inline bool capture_qte_group(const Memory &m, uint32_t source, uint32_t pc, QteGroup &out,
+                              bool area_free = false) {
     out = {};
     if (!source)
         return false;
@@ -47,7 +50,10 @@ inline bool capture_qte_group(const Memory &m, uint32_t source, uint32_t pc, Qte
     out.identifier = cue_name(actor.data() + 0x20);
     // Base.CheckActivate uses these same enable/start/end/area conditions before
     // judging. Disabled/ended requests still publish an inactive snapshot.
-    if (!pc || !out.identifier.index || (flags & 0x18800000) != 0x18800000 || (flags & 0x06000000))
+    // bEnableJudge 0x10000000, bStartInput 0x08000000, bJudgeArea 0x00800000;
+    // bEndInput 0x04000000, bDisable 0x02000000.
+    const uint32_t needed = area_free ? 0x18000000 : 0x18800000;
+    if (!pc || !out.identifier.index || (flags & needed) != needed || (flags & 0x06000000))
         return true;
     out.mode = actor[0x50];
     out.required = int32_t(cue_word(actor.data() + 0x54));

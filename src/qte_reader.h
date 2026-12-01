@@ -75,12 +75,15 @@ inline std::string qte_instruction(const QteGroup &group,
                                    bool quick = false) {
     if (inputs.empty() || group.mode > 5)
         return {};
+    // BCBCT_SeveralPush needing one success: any one of the inputs will do, as in
+    // BCSeqAct_ButtonDivergence's choices ("Square or circle"), each its own branch.
+    const bool choice = group.mode == 5 && group.required == 1 && inputs.size() > 1;
     if (quick) {
         std::string list;
         for (size_t i = 0; i < inputs.size(); ++i) {
             if (inputs[i].label.empty())
                 return {};
-            list += (i ? " " : "") + quick_label(inputs[i].label);
+            list += (i ? (choice ? " or " : " ") : "") + quick_label(inputs[i].label);
         }
         std::string text = list;
         if (group.mode == 2 || group.mode == 4) {
@@ -108,7 +111,7 @@ inline std::string qte_instruction(const QteGroup &group,
         if (inputs[i].label.empty())
             return {};
         if (i)
-            list += " and ";
+            list += choice ? " or " : " and ";
         list += inputs[i].label;
     }
     std::string text;

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Choice QTEs, where any one of several buttons works and each leads somewhere different, are read as a choice ("Square or circle."). They were silent before.
+- End credits are also read in DLC episodes that use a different credits screen.
+- The melee beacon keeps working in a falling battle.
+- The melee beacon's steady "in reach" tone now needs the target to be within reach. In some fights the game targets enemies far away, and the beacon used to sound steady for them anyway; now it pulses until you're close.
+- The melee beacon rises in pitch while its target is in the air (about 368 Hz ahead and 309 Hz behind, instead of 262.5 and 220 Hz).
+- "Unlimited ready" no longer plays right after a Burst during Unlimited Mode. The game refunds the unused time but stops one point short of full, so Unlimited isn't actually ready yet; the Unlimited gauge now rounds down and reads 99 percent.
+- Lock-on names cover more enemies, including bosses and enemies from the Part IV DLC.
 - End credits are read as they scroll, one line at a time, with names in the same row joined together. Logos are skipped. They follow the subtitles setting.
 - Starting the game no longer sometimes fails with "Target Windows loader unavailable" or "DLL failed to load". The launcher now retries when Windows can't list the game's files while it is still starting up.
 - Episode records read each stat's rank again ("Battle points: 13251. Rank S."); only the overall rank was being read.

@@ -69,7 +69,9 @@ target) and `homing_patch` (1 widened, 0 original, -1 unrecognized code).
 
 ## Melee beacon
 
-Outside rapid fire in melee sections (`PDEMode` 1), a beacon points to an enemy.
+Outside rapid fire in melee sections (`PDEMode` 1) and the falling battle (`PDEMode` 7,
+`BCPlayerController_FallingBattle`, which moves on the same plane and only sways the mesh), a
+beacon points to an enemy.
 The game keeps its current target on the controller's `BCTargetLockControl`
 (`BCPlayerController.TargetControl`): `SetTargetInformation` stores `LockedActor`,
 and `bFixLock` is set while L1 lock-on holds it. Without a lock,
@@ -77,8 +79,9 @@ and `bFixLock` is set while L1 lock-on holds it. Without a lock,
 `LockOnDistance` (500) in line of sight, favouring those in front, and attacks turn
 Asura toward it when they start.
 
-- With a target the game picked itself, the beacon points to it with a steady tone:
-  attacks will turn to it.
+- With a target the game picked itself, the beacon points to it, steady within 500
+  units (attacks will turn to it) and pulsing beyond. The game can auto-target far
+  past 500: Episode 22's Beads were its target at 2000 to 6800 units.
 - Locked on with L1, it points to the locked enemy, steady within 500 units and
   pulsing beyond.
 - Otherwise it points to the nearest live enemy, always pulsing, faster as the
@@ -87,6 +90,10 @@ Asura toward it when they start.
   220 Hz behind. Stereo shows the side relative to the camera. The walking beacon
   (a sine) is silent while enemies live, and the shooting beacon (a triangle) only
   plays during rapid fire, so they never overlap.
+- An airborne target raises the pitch a step (about 368 Hz ahead, 309 Hz behind).
+  Airborne means its feet are over 150 units above Asura's; feet are each pawn's
+  location minus its `CylinderComponent.CollisionHeight`, so a tall enemy on the
+  ground isn't airborne. 150 is an inference, not a game value.
 - Quiet during a counter or special attack, so their animation and sound come
   through. A counter is `PlayCounterGrab` -> `DoSpecialMove(21)`. A special attack
   is `StartFinishAttack` -> `PlayAttack(26)` (`BCATT_FINISHATTACK`), whose
@@ -97,8 +104,8 @@ Asura toward it when they start.
 `melee_beacon=1` (default) enables it, also in the settings menu. D-pad Up toggles
 it in melee outside rapid fire (the game's own D-pad handlers are empty), and so
 does the `aimmode` key; during rapid fire both still cycle the shooting mode. The
-log records `MELEE_TARGET distance= bearing= locked= reach=` when the target or
-its reach changes. Field offsets are looked up by name in the controller's and
+log records `MELEE_TARGET distance= bearing= locked= reach= above=` (plus
+`airborne`) when the target, its reach or its airborne state changes. Field offsets are looked up by name in the controller's and
 target control's classes.
 
 ## Sword waves

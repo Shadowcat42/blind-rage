@@ -25,6 +25,21 @@ int main() {
         check(lock_class_name("BCPawn_dus01") == "Deus" &&
                   lock_class_name("BCPawn_dus04") == "Deus",
               "every Deus phase");
+        check(lock_class_name("BCPawn_cbt05") == "Chakravartin" &&
+                  lock_class_name("BCPawn_PDECbt01_01") == "Chakravartin" &&
+                  lock_class_name("BCPawn_PDECbt02") == "Chakravartin",
+              "Chakravartin in melee and rail shooting");
+        check(lock_class_name("BCPawn_BeadCbt_Offense") == "Orb" &&
+                  lock_class_name("BCPawn_BeadCbt_Defense") == "Orb" &&
+                  lock_class_name("BCPawn_BeadCbt") == "Orb",
+              "both kinds of Bead are orbs");
+        check(lock_class_name("BCPawn_Enemy_Ysa03") == "Yasha" &&
+                  lock_class_name("BCPawn_Enemy_ysa") == "Yasha",
+              "Yasha as a boss (Enemy_ classes)");
+        check(lock_class_name("BCPawn_Player_asr").empty() &&
+                  lock_class_name("BCPawn_JointStruggleYsa").empty() &&
+                  lock_class_name("BCPawn_Enemy_").empty(),
+              "capitalised classes match only whole names");
         check(lock_class_name("BCPawn_Enemy").empty() &&
                   lock_class_name("BCPawn_EnemyBossBase").empty(),
               "shared parent classes have no name");

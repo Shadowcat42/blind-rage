@@ -40,6 +40,20 @@ int main() {
         check(qte_instruction(wording, {{"W, D, S, A in order", InputAction::sequence}}) ==
                   "W, D, S, A in order.",
               "keyboard rotation sequence retains ordering without a press prefix");
+        // BCSeqAct_ButtonDivergence (Episode 22): SeveralPush needing one press, a choice.
+        wording.mode = 5;
+        wording.required = 1;
+        check(qte_instruction(wording, {{"square", InputAction::press},
+                                        {"circle", InputAction::press}}) == "Square or circle." &&
+                  qte_instruction(wording,
+                                  {{"square", InputAction::press}, {"circle", InputAction::press}},
+                                  true) == "Square or circle",
+              "one press from several is a choice");
+        wording.required = 2;
+        check(qte_instruction(wording, {{"square", InputAction::press},
+                                        {"circle", InputAction::press}}) == "Square and circle.",
+              "several presses needed are not a choice");
+        wording.required = 0;
         // Quick wording.
         wording.mode = 3;
         check(qte_instruction(wording,
@@ -277,6 +291,17 @@ int main() {
         check(capture_qte_group(memory, actor, pc, copied) && !copied.active,
               "paused judge cannot authorize input");
         word(row + 0x58, 0);
+        // BCSeqAct_ButtonDivergence never sets bJudgeArea (0x00800000).
+        word(actor + 0xc4, 0x18000000);
+        copied = {};
+        check(capture_qte_group(memory, actor, pc, copied) && !copied.active,
+              "without bJudgeArea a normal divergence is inactive");
+        check(capture_qte_group(memory, actor, pc, copied, true) && copied.active,
+              "a ButtonDivergence judges without bJudgeArea");
+        word(actor + 0xc4, 0x1a000000);
+        check(capture_qte_group(memory, actor, pc, copied, true) && !copied.active,
+              "a disabled ButtonDivergence stays inactive");
+        word(actor + 0xc4, 0x18800000);
         word(actor + 0xf4, 33);
         check(!capture_qte_group(memory, actor, pc, copied), "oversized request fails closed");
         word(actor + 0xf4, 2);

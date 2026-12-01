@@ -59,6 +59,17 @@ int main() {
             said = unlimited.take();
             check(said.size() == 1 && said[0] == "Unlimited Mode ended.",
                   "the end of Unlimited Mode is announced");
+            // A Burst during the mode refunds the time left, at most 999 of 1000.
+            unlimited.apply(event(PresentationKind::unlimited, .999f));
+            check(unlimited.take().empty() && unlimited.status().ends_with("Unlimited 99 percent."),
+                  "a 999 of 1000 refund is not full: no ready, reads 99 percent");
+            unlimited.apply(event(PresentationKind::unlimited, .29f));
+            check(unlimited.status().ends_with("Unlimited 29 percent."),
+                  "rounding down keeps whole percents exact");
+            unlimited.apply(event(PresentationKind::unlimited, 1));
+            said = unlimited.take();
+            check(said.size() == 1 && said[0] == "Unlimited ready. L2.",
+                  "readiness comes once the gauge is truly full");
             check(presentation_route("BCGFxUI_Gauge", "CallSetNextUnlimited") ==
                           PresentationKind::unlimited &&
                       presentation_route("BCGFxUI_Gauge", "CallSetUnlimitedMode") ==

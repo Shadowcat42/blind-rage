@@ -692,6 +692,18 @@ int main() {
                   events[0].credit_column == 2 && events[0].credit_movie == actor &&
                   events[0].credit_text.utf8() == "Liam O'Brien",
               "credit callback copies the returned column from the result after the original");
+        // Episode 22's staff roll overrides it in BCGFxUI_CredittitleEx.
+        name(71, "BCGFxUI_CredittitleEx");
+        word(base, owner + 0x2c, 71);
+        context[4] = frame;
+        context[5] = result;
+        context[0] = actor;
+        call_script(context.data(), base);
+        events = source.take(overflow);
+        check(events.size() == 1 && events[0].credit && events[0].credit_line == 12 &&
+                  events[0].credit_text.utf8() == "Liam O'Brien",
+              "the Episode 22 credits variant is read too");
+        word(base, owner + 0x2c, 70);
         context[5] = 0;
         context[0] = actor;
         call_script(context.data(), base);
