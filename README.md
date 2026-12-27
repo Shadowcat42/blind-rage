@@ -72,7 +72,7 @@ Shortcuts are only registered while the game window has focus, so they never aff
 ## What it reads
 
 - **Menus:** the title screen, options and settings rows, episode select, records, results, collections (achievements, art, illustrations, interludes and movies), and confirmations. It reads selections, values, descriptions and unlock requirements, and Control Settings including the Custom key editor.
-- **Subtitles and tutorials**, with button names for your current controller or key bindings. Interlude illustration passages and the end credits are read too.
+- **Subtitles and tutorials**, with button names for your current controller or key bindings. Interlude illustration passages and the end credits are read too; during an interlude or in an open CG art gallery entry, Square describes the picture on screen.
 - **Quick-time events:** presses, mashes, holds, stick directions, rotations, finishers and counters. Synchronic (timed) prompts get a four-beep count-in whose high fourth beep marks the moment to press.
 - **Status:** Health and Burst on request, low-health warnings, "Burst ready" and the Unlimited gauge once an episode allows it.
 - **Rail shooting and melee rapid fire:** a beacon on the selected target cluster. Stereo position means left/right, pitch means up/down, and pulses speed up as your aim closes in. You still aim and fire; holding L1 steers the cursor. Boosted mode also widens the game's own lock-on cone (rail shooting) or homing angle (melee rapid fire). See [shooting modes](docs/SHOOTING_BEACONS.md) and [melee aiming](docs/MELEE_AIM.md).

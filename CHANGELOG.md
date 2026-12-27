@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- During an interlude, press Square to hear a description of the illustration on screen. Episode 1's interlude explains this when it opens, while mod tutorials are on.
+- The CG art gallery reads a character's profile and description when you open their entry, as the game shows them, instead of while you scroll the list. Press Square on an open entry to hear a description of the picture.
+
 ## 0.5.0
 
 - Choice QTEs, where any one of several buttons works and each leads somewhere different, are read as a choice ("Square or circle."). They were silent before.

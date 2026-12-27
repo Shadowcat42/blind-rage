@@ -32,6 +32,12 @@ Shown when Episode 1's first QTE appears (in a run where its rail-shooting secti
 
 1. Central to the Asura's Wrath experience are many, many QTEs, all of which are announced. Be ready! You could be asked to press something, multiple somethings or do something with either stick at any time.
 
+## Interludes (Episode 1 only)
+
+Spoken, not a box: the game's tutorial boxes run on `BCGFxUI_Advertise`, which does not tick over an interlude, and a running mod tutorial is cancelled whenever a game menu (the interlude included) is current. It is spoken when Episode 1's interlude opens, before its first passage, each time while the tutorial setting is on.
+
+1. Interludes tell the story between episodes, page by page. Each page has an illustration. Press square at any time to hear a description of the picture on screen.
+
 ## Melee (Episode 2 only)
 
 Shown when Episode 2's first melee section starts (`BC-S010`, `PDEMode` 1). Episode 3 has the game's full melee tutorial, so this only introduces the basics. No box plays a demonstration.

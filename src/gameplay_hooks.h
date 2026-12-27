@@ -256,6 +256,11 @@ class GameplayHooks {
         input_installed_ = true;
         return true;
     }
+    // A described picture outside interludes (an open CG art entry) is on screen,
+    // so Square presses are reported.
+    void picture_shown(bool shown) {
+        picture_shown_ = shown;
+    }
     // While open, the game receives an idle pad and the presses become menu input.
     void menu_open(bool open) {
         menu_open_ = open;
@@ -483,6 +488,7 @@ class GameplayHooks {
         Marker *marker{};
         uint32_t input_source{}, input_index{};
         uint8_t input_held{};
+        bool square_held{};
         // Tracking runs on the game thread from the previous shooting tick's copy.
         AimSnapshot tracking;
         AimIdentity tracking_target;
@@ -1664,6 +1670,7 @@ class GameplayHooks {
             state.marker = nullptr;
             state.input_source = state.input_index = 0;
             state.input_held = 0;
+            state.square_held = false;
             state.tracking = {};
             state.tracking_target = {};
             state.tracking_hold = false;
@@ -1684,7 +1691,18 @@ class GameplayHooks {
         auto source = ui_argument(context, 3), locals = memory.u32(frame + 0x1c);
         if (route == Route::script_scene_start || route == Route::script_scene_end) {
             auto index = memory.u32(source + 0x20), cls = memory.u32(source + 0x34);
-            bool supported = script_scene_protocol(state.reader.class_name(memory, source));
+            auto className = state.reader.class_name(memory, source);
+            bool supported = script_scene_protocol(className);
+            // An open interlude: Square (unused by its controls) asks for the page's
+            // description.
+            if (className == "BCGFxUI_IntervalDrama") {
+                if (route == Route::script_scene_start)
+                    self.interlude_movie_ = source;
+                else {
+                    auto open = source;
+                    self.interlude_movie_.compare_exchange_strong(open, 0);
+                }
+            }
             self.original_[0](context, base);
             if (supported && index && self.enabled_.load() && epoch == self.epoch_.load() &&
                 memory.u32(source + 0x20) == index && memory.u32(source + 0x34) == cls) {
@@ -1785,6 +1803,26 @@ class GameplayHooks {
                                (cue_word(row.data() + 0x18) & 0x80000000);
             }
             state.tracking_hold = trackingHold;
+            // Square (row 1, "X") reads the description of the picture shown: an
+            // interlude page, or a CG art entry the reader reports open. Its press
+            // edge is tracked separately from the D-pad commands.
+            if (self.interlude_movie_.load() || self.picture_shown_.load()) {
+                bool square = false;
+                if (valid) {
+                    std::array<uint8_t, 0x24> row{};
+                    square = memory.copy(array + 1 * row.size(), row.data(), row.size()) &&
+                             state.reader.name(memory, cue_word(row.data())) == "X" &&
+                             (cue_word(row.data() + 0x18) & 0x80000000);
+                }
+                if (square && !state.square_held && self.enabled_.load() &&
+                    epoch == self.epoch_.load()) {
+                    GameplayEvent event;
+                    event.picture_describe = true;
+                    self.publish(event);
+                }
+                state.square_held = square;
+            } else
+                state.square_held = false;
             // Commands 1-4: previous/next target, shooting mode, melee aim priority.
             constexpr std::array<unsigned, 4> rows{11, 13, 10, 12};
             constexpr std::array<std::string_view, 4> names{"DPAD_LEFT", "DPAD_RIGHT", "DPAD_UP",
@@ -2618,6 +2656,8 @@ class GameplayHooks {
     std::atomic<uint32_t> player_controller_{};
     std::atomic<uint64_t> lock_frames_{};
     std::atomic<bool> mod_tutorials_{}, tutorial_active_{}, mod_tips_{};
+    std::atomic<uint32_t> interlude_movie_{};
+    std::atomic<bool> picture_shown_{};
     NativeHooks input_hooks_;
     Function input_original_{};
     bool input_installed_{};

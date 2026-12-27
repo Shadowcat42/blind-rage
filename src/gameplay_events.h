@@ -126,6 +126,9 @@ struct GameplayEvent {
     uint32_t credit_movie{}, credit_index{};
     CapturedString<257> credit_text;
     bool timing{}, status_request{}, menu_repeat{}, menu_changed{};
+    // Square while a described picture is shown (an interlude page or an open CG
+    // art entry): read its description.
+    bool picture_describe{};
     // The synchronic grade the HUD shows: 1 Good, 2 Great, 3 Excellent.
     int sync_grade{};
     uint32_t repeat_movie{}, repeat_index{};

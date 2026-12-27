@@ -54,6 +54,8 @@ try {
  if($LASTEXITCODE){throw 'Fire warning test compilation failed'}
  & $compiler @common 'tests/mod_tutorials_test.cpp' '-o' 'build/tests/mod_tutorials_test.exe'
  if($LASTEXITCODE){throw 'Mod tutorial test compilation failed'}
+ & $compiler @common 'tests/interlude_descriptions_test.cpp' '-o' 'build/tests/interlude_descriptions_test.exe'
+ if($LASTEXITCODE){throw 'Interlude description test compilation failed'}
  & $compiler @common 'tests/lock_names_test.cpp' '-o' 'build/tests/lock_names_test.exe'
  if($LASTEXITCODE){throw 'Lock name test compilation failed'}
  & $compiler @common 'tests/build_profile_test.cpp' '-o' 'build/hooks/build_profile_test.exe'
@@ -102,6 +104,7 @@ try {
   & ./build/tests/hotkey_names_test.exe; if($LASTEXITCODE){throw 'Hotkey name tests failed'}
   & ./build/tests/settings_file_test.exe; if($LASTEXITCODE){throw 'Settings file tests failed'}
   & ./build/tests/mod_tutorials_test.exe; if($LASTEXITCODE){throw 'Mod tutorial tests failed'}
+  & ./build/tests/interlude_descriptions_test.exe; if($LASTEXITCODE){throw 'Interlude and CG art description tests failed'}
   & ./build/tests/lock_names_test.exe; if($LASTEXITCODE){throw 'Lock name tests failed'}
   & ./build/tests/fire_warning_test.exe; if($LASTEXITCODE){throw 'Fire warning tests failed'}
   & ./build/tests/settings_menu_test.exe; if($LASTEXITCODE){throw 'Settings menu tests failed'}

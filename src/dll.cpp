@@ -178,6 +178,8 @@ static DWORD WINAPI run(void *) {
         source.capture(true);
         Reader reader(profile->layout);
         std::string last, pending, lastSpeech, lastContext, spoken, announcement;
+        // The interlude movie whose Episode 1 tutorial was spoken.
+        uint32_t interludeTold = 0;
         std::optional<Menu> lastMenu;
         DialogReturn dialogReturn;
         bool muted = false, forceContext = notifications.focused(), scheduled = false,
@@ -981,6 +983,9 @@ static DWORD WINAPI run(void *) {
                 if (reader.class_name(memory, menu.movie) == "BCGFxUI_TitleMenu")
                     source.watch_title(menu.movie);
             std::string current, context;
+            if (!reader.interlude())
+                interludeTold = 0;
+            gameHooks.picture_shown(reader.cg_art().has_value());
             bool incomplete = !menus.empty() && menus.back().pending;
             if (!menus.empty() && !incomplete) {
                 auto &menu = menus.back();
@@ -1041,7 +1046,24 @@ static DWORD WINAPI run(void *) {
                     (spoken != current || forceContext)) {
                     if (forceContext)
                         announcement = lastSpeech = describe(menus.back(), true, true);
-                    if (forceContext || !dialogReturn.quiet(current))
+                    // Episode 1's interlude: the mod tutorial for page descriptions
+                    // comes first, once each time it opens.
+                    std::string interludeTutorial;
+                    if (auto page = reader.interlude();
+                        page && modTutorials && page->movie != interludeTold &&
+                        interlude_for_title(page->title) == &interlude_descriptions().front()) {
+                        interludeTold = page->movie;
+                        TutorialLabels labels;
+                        if (auto name = prompts.button("X"); !name.empty())
+                            labels.square = name;
+                        interludeTutorial = interlude_tutorial(labels);
+                        write("INTERLUDE_TUTORIAL " + interludeTutorial);
+                    }
+                    if (!interludeTutorial.empty()) {
+                        speech.speak(interludeTutorial,
+                                     menu_interrupts(menus.back(), interruptText));
+                        speech.speak(announcement, false);
+                    } else if (forceContext || !dialogReturn.quiet(current))
                         speech.speak(announcement, menu_interrupts(menus.back(), interruptText));
                     else
                         write("MENU_RETURN unchanged after a confirmed dialog; not announced");
@@ -1396,6 +1418,7 @@ static DWORD WINAPI run(void *) {
                         };
                         std::optional<StatusContext> statusRequest;
                         std::optional<std::pair<uint32_t, uint32_t>> menuRepeat;
+                        bool pictureDescribe = false;
                         struct Ordered {
                             uint64_t order;
                             bool native;
@@ -1604,6 +1627,8 @@ static DWORD WINAPI run(void *) {
                                     changed();
                                 else if (event.menu_repeat)
                                     menuRepeat = {{event.repeat_movie, event.repeat_index}};
+                                else if (event.picture_describe)
+                                    pictureDescribe = true;
                                 else if (event.status_request)
                                     statusRequest = event.status;
                                 else if (event.sync_grade) {
@@ -1662,6 +1687,19 @@ static DWORD WINAPI run(void *) {
                                         speech.speak(text);
                                 }
                             }
+                        }
+                        if (pictureDescribe) {
+                            reader.menus(memory);
+                            std::string text;
+                            if (auto page = reader.interlude()) {
+                                text = interlude_description(page->title, page->page_label);
+                                write("INTERLUDE_DESCRIBE " + page->title + " " + page->page_label);
+                            } else if (auto name = reader.cg_art()) {
+                                text = cg_art_description(*name);
+                                write("CG_ART_DESCRIBE " + *name);
+                            }
+                            if (!text.empty() && notifications.focused() && !muted && speaking)
+                                speech.speak(text);
                         }
                         narrate_qtes();
                         if (!gameplay.boxes().empty())

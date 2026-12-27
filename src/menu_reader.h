@@ -1,6 +1,8 @@
 #pragma once
 #include "build_profile.h"
 #include "episode_records.h"
+#include "cg_art_descriptions.h"
+#include "interlude_descriptions.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -150,6 +152,13 @@ struct Menu {
 };
 // Menu navigation interrupts so the newest selection is heard at once; passages
 // queue like subtitles unless the player enables text interruption.
+// The interlude on screen (BCGFxUI_IntervalDrama): its title and page counter,
+// as the movie shows them, for the on-request picture description.
+struct InterludePage {
+    uint32_t movie{};
+    std::string title, page_label;
+    bool operator==(const InterludePage &) const = default;
+};
 inline bool menu_interrupts(const Menu &menu, bool interrupt_text) {
     return menu.passage ? interrupt_text : true;
 }
@@ -1074,9 +1083,19 @@ class Reader {
                 return true;
         return false;
     }
+    // The interlude the last menus() call found, if any.
+    // The name shown by an open CG art entry, for its on-request picture description.
+    const std::optional<std::string> &cg_art() const {
+        return cg_art_;
+    }
+    const std::optional<InterludePage> &interlude() const {
+        return interlude_;
+    }
     std::vector<Menu> menus(const Memory &m) {
         std::vector<Menu> out;
         bool inactiveSelection = false;
+        interlude_.reset();
+        cg_art_.reset();
         for (auto movie : movies_) {
             if (m.u32(movie.p + 0x20) != movie.index || m.u32(movie.p + 0x34) != movie.cls)
                 continue;
@@ -1120,6 +1139,27 @@ class Reader {
                     }
                     // Read only the active illustration text container. AddText
                     // can preload future pages and is not a narration trigger.
+                    // The main clip (mcInst_Main) holds the page counter
+                    // (m_instPage, "1/3") and the title clip (mcInst_TitleText,
+                    // "Episode 1: The Coming of a New Dawn"). Kept whether or not the
+                    // text window is hidden (Triangle), so the picture can still be
+                    // described.
+                    if (illustrationScene && !interlude_) {
+                        if (auto page = get(fields, "m_instPage"); page && page->type == 7) {
+                            InterludePage info;
+                            info.movie = movie.p;
+                            for (const auto &label : text(m, m.u32(page->pointer + 4)))
+                                info.page_label += label;
+                            for (auto child : children(m, c))
+                                if (character_name(m, child).ends_with(".mcInst_TitleText"))
+                                    for (const auto &line : text(m, child)) {
+                                        if (!info.title.empty())
+                                            info.title += ' ';
+                                        info.title += line;
+                                    }
+                            interlude_ = std::move(info);
+                        }
+                    }
                     if (illustrationScene || talkScene) {
                         auto content = get(fields, "m_instText");
                         bool shown = false;
@@ -1488,6 +1528,65 @@ class Reader {
                                 out.push_back(std::move(settings));
                         }
                     }
+                    // An open CG art entry (Collection.CollectionDetail_CGArt): the game
+                    // shows the character's profile and description only here, not in
+                    // the list. Read as shown: name, profile lines, then the description
+                    // (one full-length text field inside its scroll box).
+                    if (auto content = get(fields, "m_instContent"),
+                        illust = get(fields, "m_instIllust"), active = get(fields, "m_activeIdx");
+                        content && content->type == 7 && illust && illust->type == 7 && active &&
+                        (active->type == 3 || active->type == 4) && visible(m, c) &&
+                        (!input || (input->type == 2 && input->boolean))) {
+                        auto root = m.u32(content->pointer + 4);
+                        std::map<std::string, uint32_t> parts;
+                        for (auto child : children(m, root)) {
+                            auto name = character_name(m, child);
+                            if (auto dot = name.rfind('.'); dot != std::string::npos)
+                                parts[name.substr(dot + 1)] = child;
+                        }
+                        auto spoken = [&](uint32_t clip) {
+                            std::string joined;
+                            for (auto line : text(m, clip)) {
+                                std::replace(line.begin(), line.end(), '\n', ' ');
+                                std::replace(line.begin(), line.end(), '\r', ' ');
+                                if (line.find_first_not_of(' ') == std::string::npos)
+                                    continue;
+                                if (!joined.empty())
+                                    joined += ' ';
+                                joined += line;
+                            }
+                            return joined;
+                        };
+                        std::string readout;
+                        auto add = [&](const std::string &phrase) {
+                            if (phrase.empty())
+                                return;
+                            if (!readout.empty()) {
+                                if (readout.back() != '.' && readout.back() != '?' &&
+                                    readout.back() != '!')
+                                    readout += '.';
+                                readout += ' ';
+                            }
+                            readout += phrase;
+                        };
+                        for (auto part : {"mcInst_Name", "mcInst_Race", "mcInst_Sex", "mcInst_Age",
+                                          "mcInst_Mantra", "mcInst_Content"})
+                            if (auto at = parts.find(part); at != parts.end())
+                                add(spoken(at->second));
+                        if (parts.count("mcInst_Name") && !readout.empty()) {
+                            cg_art_ = spoken(parts["mcInst_Name"]);
+                            Menu entry;
+                            entry.movie = movie.p;
+                            entry.selector = c;
+                            entry.cursor = 0;
+                            entry.message = entry.readout = true;
+                            entry.selection_key = uint32_t(active->number);
+                            entry.items.push_back({readout, "", true});
+                            entry.repeat_text = readout;
+                            out.push_back(std::move(entry));
+                            continue;
+                        }
+                    }
                     auto info = get(fields, "m_info"), param = get(fields, "m_param");
                     if (info && info->type == 6 && visible(m, c) &&
                         (!input || (input->type == 2 && input->boolean))) {
@@ -1553,6 +1652,10 @@ class Reader {
                                     item.label = value_text(m, get(selected, "Title"));
                                     item.help = value_text(m, get(selected, "Text"));
                                     if (item.help == "???")
+                                        item.help.clear();
+                                    // CG art: the list shows only thumbnails; the profile
+                                    // and description appear once an entry is opened.
+                                    if (item.enabled && get(selected, "Race"))
                                         item.help.clear();
                                     if (!item.label.empty() || !item.help.empty()) {
                                         detail.items.push_back(std::move(item));
@@ -1969,6 +2072,8 @@ class Reader {
     std::map<uint32_t, ScriptScene> script_scenes_;
     std::array<Menu, 3> record_panels_;
     std::function<std::string(std::string_view)> button_labels_;
+    std::optional<InterludePage> interlude_;
+    std::optional<std::string> cg_art_;
     struct Movie {
         uint32_t p, index, cls;
     };

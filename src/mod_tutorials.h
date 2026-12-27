@@ -111,6 +111,14 @@ inline std::vector<TutorialBox> held_fire_tutorial(const TutorialLabels &labels)
         box.text = tutorial_fill(box.text, labels);
     return boxes;
 }
+// Spoken (not a box) when Episode 1's interlude opens, before its first passage:
+// the game's tutorial boxes cannot show over an interlude.
+inline std::string interlude_tutorial(const TutorialLabels &labels) {
+    return tutorial_fill("Interludes tell the story between episodes, page by page. Each page "
+                         "has an illustration. Press {square} at any time to hear a "
+                         "description of the picture on screen.",
+                         labels);
+}
 // Episode 2's first melee section: a short introduction, since Episode 3 has
 // the game's full melee tutorial.
 inline std::vector<TutorialBox> melee_tutorial(const TutorialLabels &labels) {
